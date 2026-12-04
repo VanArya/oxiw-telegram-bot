@@ -57,21 +57,6 @@ function rowToRecord(headers, row) {
   return Object.fromEntries(headers.map((header, index) => [header, row[index]]));
 }
 
-function mappingDiagnosticField(error) {
-  const message = error instanceof Error ? error.message : '';
-
-  if (message.includes('Series start year cannot be after end year.')) {
-    return 'series_year_range';
-  }
-  if (message.includes('کد سیستم') || message.includes('کد سریال')) return 'system_code';
-  if (message.includes('اسم فیلم')) return 'title';
-  if (message.includes('سال شروع')) return 'series_start_year';
-  if (message.includes('سال پایان')) return 'series_end_year';
-  if (message.includes('سال')) return 'movie_year';
-
-  return 'unknown';
-}
-
 function validTaxonomyTerms(terms, type) {
   if (!Array.isArray(terms)) throw new TypeError('Invalid catalog taxonomy response.');
   const ids = new Set();
@@ -149,16 +134,12 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
         try {
           mapped = mapCatalogSheetRow(sheetName, record);
         } catch (error) {
-          throw createCatalogDataValidationError(
-            'sheets',
-            'sheet_row_mapping',
-            `Invalid catalog row in ${sheetName} at index ${rowIndex}.`,
-            {
-              sheetName,
-              rowNumber: rowIndex + 2,
-              field: mappingDiagnosticField(error),
-            },
-          );
+          // Invalid individual rows are excluded from public reads so one
+          // incomplete Sheet entry cannot take the whole catalog offline.
+          // Protected admin diagnostics and reconciliation still report the
+          // exact source row and validation issue for repair.
+          if (error instanceof TypeError) return;
+          throw error;
         }
         if (seenIds.has(mapped.content.id)) {
           throw createCatalogDataValidationError(
