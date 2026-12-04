@@ -91,7 +91,7 @@ test('legacy visibility or Sheet status cannot publish content without both meta
   assert.deepEqual(await createCatalogSheetAdapter(provider, { metadataProvider: legacyVisibility }).listItems(), []);
 });
 
-test('missing required columns and incomplete rows fail with structural errors', async () => {
+test('missing required columns remain fatal while incomplete individual rows are skipped', async () => {
   const missingColumnProvider = createFixtureProvider({
     'سینمایی': { headers: ['اسم فیلم', 'وضعیت انتشار'], rows: [['فیلم', 'published']] },
     'سریال': { headers: seriesHeaders, rows: [] },
@@ -102,16 +102,28 @@ test('missing required columns and incomplete rows fail with structural errors',
   );
 
   const incompleteRowProvider = createFixtureProvider({
-    'سینمایی': { headers: movieHeaders, rows: [['', 'عنوان', '2020', 'IR', 'published', 'fake']] },
+    'سینمایی': {
+      headers: movieHeaders,
+      rows: [
+        ['', 'عنوان ناقص', '2020', 'IR', 'published', 'private-file-id'],
+        ['surviving-movie', 'فیلم معتبر', '2021', 'IR', 'published', 'fake-file'],
+      ],
+    },
     'سریال': { headers: seriesHeaders, rows: [] },
   });
-  await assert.rejects(
-    createAdapter(incompleteRowProvider).listItems(),
-    /Invalid catalog row in سینمایی at index 0/,
-  );
+  const metadata = createFixtureMetadataProvider({
+    [createCatalogContentId('movie', 'surviving-movie')]: {
+      approvalStatus: 'approved', publicationStatus: 'published', countryIds: ['IR'],
+    },
+  });
+  const results = await createAdapter(incompleteRowProvider, metadata).listItems();
+  assert.deepEqual(results.map((item) => item.id), ['movie:surviving-movie']);
+  assert.equal(JSON.stringify(results).includes('عنوان ناقص'), false);
+  assert.equal(JSON.stringify(results).includes('private-file-id'), false);
 });
 
-test('mapping failures carry only safe sheet, row, and field diagnostics', async () => {
+
+test('a malformed source row is excluded from public results without exposing source values', async () => {
   const provider = createFixtureProvider({
     'سینمایی': {
       headers: movieHeaders,
@@ -120,18 +132,12 @@ test('mapping failures carry only safe sheet, row, and field diagnostics', async
     'سریال': { headers: seriesHeaders, rows: [] },
   });
 
-  await assert.rejects(createAdapter(provider).listItems(), (error) => {
-    assert.equal(error.stage, 'sheet_row_mapping');
-    assert.deepEqual(error.diagnosticContext, {
-      sheetName: 'سینمایی',
-      rowNumber: 2,
-      field: 'system_code',
-    });
-    assert.equal(error.message.includes('عنوان محرمانه'), false);
-    assert.equal(error.message.includes('private-file-id'), false);
-    return true;
-  });
+  const results = await createAdapter(provider).listItems();
+  assert.deepEqual(results, []);
+  assert.equal(JSON.stringify(results).includes('عنوان محرمانه'), false);
+  assert.equal(JSON.stringify(results).includes('private-file-id'), false);
 });
+
 
 test('country values in Sheet rows cannot supply metadata or classify content', async () => {
   const provider = createFixtureProvider({

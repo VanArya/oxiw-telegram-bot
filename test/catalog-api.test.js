@@ -9,6 +9,7 @@ const { PRODUCER_COUNTRIES } = require('../src/catalog-producer-country');
 const {
   createFixtureMetadataProvider,
   createFixtureProvider,
+  movieHeaders,
 } = require('./fixtures/catalog-sheet-source-fixtures');
 
 async function withApiServer(options, run) {
@@ -53,6 +54,36 @@ test('lists only public fixture DTOs with supported filters and bounded paginati
       total: 1,
       filtersApplied: { kind: 'movie', countryId: 'IR' },
     });
+  });
+});
+
+test('public catalog remains available when one source row is malformed', async () => {
+  const baseProvider = createFixtureProvider();
+  const provider = {
+    async readSheet(sheetName) {
+      const snapshot = await baseProvider.readSheet(sheetName);
+      if (sheetName === 'سینمایی') {
+        const invalidValues = {
+          'کد سیستم': '',
+          'اسم فیلم': 'ردیف ناقص',
+          'سال': '2026',
+          'کشور سازنده': 'IR',
+          'وضعیت انتشار': 'published',
+          'Telegram File ID': 'private-file-id',
+        };
+        snapshot.rows.unshift(movieHeaders.map((header) => invalidValues[header] ?? ''));
+      }
+      return snapshot;
+    },
+  };
+
+  await withApiServer({ ...options(), provider }, async (baseUrl) => {
+    const { response, body } = await jsonResponse(baseUrl + '/api/v1/catalog/items');
+    assert.equal(response.status, 200);
+    assert.equal(body.meta.total, 6);
+    assert.equal(body.data.some((item) => item.title === 'ردیف ناقص'), false);
+    assert.equal(body.data.some((item) => item.id === 'movie:fixture-movie-ir'), true);
+    assert.equal(JSON.stringify(body).includes('private-file-id'), false);
   });
 });
 
