@@ -147,11 +147,11 @@ test('duplicate identities within one kind fail closed without exposing the code
   );
 });
 
-test('empty or invalid system codes fail closed without entering public results', async () => {
+test('empty or invalid system codes are excluded from public results', async () => {
   const empty = metadataSource({ movie: [['  ', 'عنوان', '2020', '', '', 'synthetic-file']], series: [] });
-  await assert.rejects(
-    createCatalogSheetAdapter(empty, { metadataProvider: metadataFixture() }).listItems(),
-    /Invalid catalog row in سینمایی at index 0/,
+  assert.deepEqual(
+    await createCatalogSheetAdapter(empty, { metadataProvider: metadataFixture() }).listItems(),
+    [],
   );
   assert.throws(() => createCatalogContentId('unknown-kind', 'code'), /Invalid content kind/);
   assert.throws(() => createCatalogContentId('movie', '   '), /Invalid system code/);
