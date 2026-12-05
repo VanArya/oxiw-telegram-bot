@@ -107,6 +107,7 @@ async function createCatalogRuntime({
     paymentService = createPaymentAdminService({
       sheetsProvider: provider,
       approvalStore: paymentApprovalStore,
+      telegramBotToken: env.PAYMENT_TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN || '',
     });
     metadataProvider = createFirestoreCatalogMetadataProvider({ firestore, collections });
     auditEventSink = createFirestoreCatalogAuditEventSink({
