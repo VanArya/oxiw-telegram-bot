@@ -1460,7 +1460,8 @@ async function showAdminFinanceReport(chatId) {
       reconciliation + "\n" +
       `درخواست بدون تراکنش: ${report.missingLedgerRequests.length}\n` +
       `ارجاع تکراری: ${report.duplicateTransactionRefs.length}\n` +
-      `تراکنش بدون درخواست تأییدشده: ${report.orphanLedgerTransactions.length}`;
+      `تراکنش بدون درخواست تأییدشده: ${report.orphanLedgerTransactions.length}\\n` +
+      `مغایرت مالک یا تعداد توکن: ${report.mismatchedTransactions.length}`;
 
     await sendTelegramMessage(chatId, text, [
       [{ text: "🔄 بروزرسانی گزارش", callback_data: "admin_finance_report" }],
