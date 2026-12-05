@@ -111,6 +111,77 @@ function createGoogleSheetsCatalogProvider({ sheetsClient, spreadsheetId }) {
     },
   };
   let writeQueue = Promise.resolve();
+
+  function enqueueWrite(operation) {
+    const result = writeQueue.then(operation, operation);
+    writeQueue = result.catch(() => undefined);
+    return result;
+  }
+
+  function assertPaymentRange(range) {
+    if (typeof range !== 'string' ||
+        !/^(?:درخواست پرداخت|کیف پول|تراکنش توکن)![A-Z0-9:]+$/.test(range)) {
+      throw new RangeError('Unsupported payment sheet range.');
+    }
+  }
+
+  provider.readValues = async function readValues(range) {
+    assertPaymentRange(range);
+    try {
+      const response = await sheetsClient.spreadsheets.values.get({ spreadsheetId, range });
+      const values = response?.data?.values;
+      if (values === undefined) return [];
+      if (!Array.isArray(values) || values.some((row) => !Array.isArray(row))) {
+        throw createCatalogDataValidationError(
+          'sheets', 'payment_sheet_response_validation', 'Invalid payment sheet response.',
+        );
+      }
+      return values.map((row) => [...row]);
+    } catch (error) {
+      if (error?.code === 'CATALOG_DATA_VALIDATION_ERROR') throw error;
+      throw classifyCatalogDependencyError('sheets', 'payment_sheet_read', error, 'Unable to read payment sheet.');
+    }
+  };
+
+  provider.updateValues = async function updateValues(range, values) {
+    assertPaymentRange(range);
+    if (!Array.isArray(values) || values.some((row) => !Array.isArray(row))) {
+      throw new TypeError('Invalid payment sheet update values.');
+    }
+    return enqueueWrite(async () => {
+      try {
+        return await sheetsClient.spreadsheets.values.batchUpdate({
+          spreadsheetId,
+          requestBody: {
+            valueInputOption: 'USER_ENTERED',
+            data: [{ range, values }],
+          },
+        });
+      } catch (error) {
+        throw classifyCatalogDependencyError('sheets', 'payment_sheet_update', error, 'Unable to update payment sheet.');
+      }
+    });
+  };
+
+  provider.appendValues = async function appendValues(range, values) {
+    assertPaymentRange(range);
+    if (!Array.isArray(values) || values.some((row) => !Array.isArray(row))) {
+      throw new TypeError('Invalid payment sheet append values.');
+    }
+    return enqueueWrite(async () => {
+      try {
+        return await sheetsClient.spreadsheets.values.append({
+          spreadsheetId,
+          range,
+          valueInputOption: 'USER_ENTERED',
+          insertDataOption: 'INSERT_ROWS',
+          requestBody: { values },
+        });
+      } catch (error) {
+        throw classifyCatalogDependencyError('sheets', 'payment_sheet_append', error, 'Unable to append payment sheet row.');
+      }
+    });
+  };
   async function deleteSheetRows(sheetName, rowNumbers) {
     if (typeof sheetsClient.spreadsheets?.get !== 'function' ||
         typeof sheetsClient.spreadsheets?.batchUpdate !== 'function') {
