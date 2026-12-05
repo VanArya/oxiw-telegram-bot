@@ -5,11 +5,11 @@ const { parseSeriesEpisodeCode } = require('./series-episode-code');
 const { mapSeriesEpisodeRecord } = require('./series-episode-record');
 
 const REQUIRED_HEADERS = Object.freeze(['کد سریال', 'کد قسمت', 'Telegram File ID']);
+const EPISODE_CODE_FIELDS = Object.freeze(['کد قسمت', 'کد سیستم', 'کد سریال']);
 
 function resolveEpisodeLayout(headers) {
   let episodeCodeHeader;
   let parentCodeHeader;
-
   if (headers.includes('کد قسمت') && headers.includes('کد سریال')) {
     episodeCodeHeader = 'کد قسمت';
     parentCodeHeader = 'کد سریال';
@@ -20,7 +20,6 @@ function resolveEpisodeLayout(headers) {
     episodeCodeHeader = 'کد سریال';
     parentCodeHeader = 'کد سریال مادر';
   }
-
   const fileHeader = ['Telegram File ID', 'File ID', 'لینک تلگرام']
     .find((header) => headers.includes(header)) || null;
   const missingHeaders = [
@@ -28,19 +27,23 @@ function resolveEpisodeLayout(headers) {
     ...(episodeCodeHeader ? [] : ['کد قسمت']),
     ...(fileHeader ? [] : ['Telegram File ID']),
   ];
-
   if (missingHeaders.length) {
     const error = new Error('Episode sheet columns are not configured.');
     error.code = 'EPISODE_COLUMNS_UNAVAILABLE';
     error.missingHeaders = missingHeaders;
     throw error;
   }
-
   return { parentCodeHeader, episodeCodeHeader, fileHeader };
 }
 
 function rowToRecord(headers, row) {
   return Object.fromEntries(headers.map((header, column) => [header, row[column] ?? '']));
+}
+
+function episodeCodeCandidate(record) {
+  const field = EPISODE_CODE_FIELDS.find((candidate) =>
+    typeof record?.[candidate] === 'string' && /^\d{5}\./.test(record[candidate].normalize('NFC').trim()));
+  return field ? { field, code: record[field].normalize('NFC').trim() } : null;
 }
 
 function createSeriesEpisodeSheetReader({ sheetProvider } = {}) {
@@ -53,47 +56,43 @@ function createSeriesEpisodeSheetReader({ sheetProvider } = {}) {
     if (!snapshot || !Array.isArray(snapshot.headers) || !Array.isArray(snapshot.rows)) {
       throw new TypeError('Invalid series sheet snapshot.');
     }
-
     const headers = snapshot.headers;
-    const { parentCodeHeader, episodeCodeHeader, fileHeader } = resolveEpisodeLayout(headers);
+    const { parentCodeHeader, fileHeader } = resolveEpisodeLayout(headers);
     const records = snapshot.rows.map((row, index) => ({
       rowNumber: index + 2,
       record: rowToRecord(headers, row),
     }));
 
-    // Resolve parent titles from the series rows in the same sheet. In the
-    // current layout the parent is "کد سریال"; older layouts used "کد سیستم".
     const parentTitleByCode = new Map();
     const legacyParentHeader = parentCodeHeader === 'کد سریال'
       ? 'کد سریال'
       : (headers.includes('کد سیستم') ? 'کد سیستم' : parentCodeHeader);
     for (const { record } of records) {
       const candidateCode = String(record[legacyParentHeader] ?? '').normalize('NFC').trim();
-      const hasEpisodeCode = typeof record[episodeCodeHeader] === 'string' &&
-        /^\d{5}\.\d{2}\.\d{2}$/.test(record[episodeCodeHeader].trim());
       const title = typeof record['اسم فیلم'] === 'string' ? record['اسم فیلم'].trim() : '';
-      if (!hasEpisodeCode && /^\d{5}$/.test(candidateCode) && title) {
+      if (!episodeCodeCandidate(record) && /^\d{5}$/.test(candidateCode) && title) {
         parentTitleByCode.set(candidateCode, title);
       }
     }
 
-    const episodes = [];
+    const candidates = [];
     const invalidRows = [];
     for (const { rowNumber, record } of records) {
-      const rawCode = typeof record[episodeCodeHeader] === 'string'
-        ? record[episodeCodeHeader].trim()
-        : '';
-      if (!/^\d{5}\.\d{2}\.\d{2}$/.test(rawCode)) continue;
-
+      const codeCandidate = episodeCodeCandidate(record);
+      if (!codeCandidate) continue;
+      const rawCode = codeCandidate.code;
       try {
         const parsed = parseSeriesEpisodeCode(rawCode);
         if (!parsed) throw new TypeError('Invalid episode code.');
         const episode = mapSeriesEpisodeRecord(record);
+        if (!parentTitleByCode.has(episode.parentSeriesCode)) {
+          throw new TypeError('Parent series row was not found.');
+        }
         const fileValue = String(record[fileHeader] ?? '').trim();
-        episodes.push(Object.freeze({
+        candidates.push(Object.freeze({
           ...episode,
           seriesCode: episode.parentSeriesCode,
-          seriesTitle: parentTitleByCode.get(episode.parentSeriesCode) || 'سریال بدون عنوان',
+          seriesTitle: parentTitleByCode.get(episode.parentSeriesCode),
           episodeCode: episode.systemCode,
           episodeTitle: episode.episodeTitle || 'بدون عنوان',
           rowNumber,
@@ -102,16 +101,24 @@ function createSeriesEpisodeSheetReader({ sheetProvider } = {}) {
         }));
       } catch {
         const parentValue = String(record[parentCodeHeader] ?? '').normalize('NFC').trim();
-        if (/^\d{5}$/.test(parentValue) && parentValue === String(record[parentCodeHeader] ?? '').trim()) {
+        if (/^\d{5}$/.test(parentValue) || /^\d{5}\./.test(rawCode)) {
           invalidRows.push(Object.freeze({ rowNumber, systemCode: rawCode }));
         }
       }
     }
 
+    const counts = new Map();
+    for (const episode of candidates) {
+      counts.set(episode.episodeCode, (counts.get(episode.episodeCode) || 0) + 1);
+    }
+    const episodes = candidates.filter((episode) => {
+      if (counts.get(episode.episodeCode) === 1) return true;
+      invalidRows.push(Object.freeze({ rowNumber: episode.rowNumber, systemCode: episode.episodeCode }));
+      return false;
+    });
     episodes.sort((a, b) =>
-      a.seriesCode.localeCompare(b.seriesCode) ||
-      a.season - b.season ||
-      a.episode - b.episode);
+      a.seriesCode.localeCompare(b.seriesCode) || a.season - b.season || a.episode - b.episode);
+    invalidRows.sort((a, b) => a.rowNumber - b.rowNumber);
     return { episodes, invalidRows };
   }
 
@@ -121,40 +128,34 @@ function createSeriesEpisodeSheetReader({ sheetProvider } = {}) {
         throw new TypeError('Invalid parent series code.');
       }
       const result = await readAllEpisodes();
-      const episodes = result.episodes.filter((episode) => episode.seriesCode === parentSeriesCode);
-      const invalidRows = result.invalidRows.filter((row) => {
-        const codeParent = row.systemCode.slice(0, 5);
-        return codeParent === parentSeriesCode;
-      });
       return Object.freeze({
-        episodes: Object.freeze(episodes),
-        invalidRows: Object.freeze(invalidRows),
+        episodes: Object.freeze(result.episodes.filter((episode) => episode.seriesCode === parentSeriesCode)),
+        invalidRows: Object.freeze(result.invalidRows.filter((row) => row.systemCode.slice(0, 5) === parentSeriesCode)),
       });
     },
     async getEpisode(episodeCode) {
       if (typeof episodeCode !== 'string' || !/^\d{5}\.\d{2}\.\d{2}$/.test(episodeCode)) {
         throw new TypeError('Invalid episode code.');
       }
+      const all = await readAllEpisodes();
+      const projected = all.episodes.find((item) => item.episodeCode === episodeCode);
+      if (!projected) return null;
       const snapshot = await sheetProvider.readSheet('سریال');
       if (!snapshot || !Array.isArray(snapshot.headers) || !Array.isArray(snapshot.rows)) {
         throw new TypeError('Invalid series sheet snapshot.');
       }
-      const { episodeCodeHeader, fileHeader } = resolveEpisodeLayout(snapshot.headers);
-      const index = snapshot.headers.indexOf(episodeCodeHeader);
+      const { fileHeader } = resolveEpisodeLayout(snapshot.headers);
       const matches = snapshot.rows.map((row, rowIndex) => ({
         rowNumber: rowIndex + 2,
-        row,
         record: rowToRecord(snapshot.headers, row),
-      })).filter(({ row }) => String(row[index] ?? '').normalize('NFC').trim() === episodeCode);
+      })).filter(({ record }) => episodeCodeCandidate(record)?.code === episodeCode);
       if (matches.length !== 1) return null;
       const { rowNumber, record } = matches[0];
       const episode = mapSeriesEpisodeRecord(record);
-      const all = await readAllEpisodes();
-      const projected = all.episodes.find((item) => item.episodeCode === episodeCode);
       return Object.freeze({
         episodeCode,
         seriesCode: episode.parentSeriesCode,
-        seriesTitle: projected?.seriesTitle || 'سریال بدون عنوان',
+        seriesTitle: projected.seriesTitle,
         season: episode.season,
         episode: episode.episode,
         episodeTitle: episode.episodeTitle || 'بدون عنوان',
@@ -174,10 +175,7 @@ function createSeriesEpisodeSheetReader({ sheetProvider } = {}) {
         const { telegramFileId, telegramUrl, ...safeEpisode } = episode;
         return Object.freeze(safeEpisode);
       });
-      return Object.freeze({
-        episodes: Object.freeze(episodes),
-        invalidRows: Object.freeze(result.invalidRows),
-      });
+      return Object.freeze({ episodes: Object.freeze(episodes), invalidRows: Object.freeze(result.invalidRows) });
     },
   });
 }
