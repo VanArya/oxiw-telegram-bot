@@ -178,6 +178,10 @@ async function applyLegacyCountryMigration({ provider, actorId, expectedPlanHash
   }
 
   if (plan.deleteLegacy) {
+    const finalPlan = await createLegacyCountryMigrationPlan(provider);
+    if (finalPlan.conflicts.length || finalPlan.contentUpdates.length || finalPlan.categoryUpdates.length) {
+      return { blocked: true, reason: 'MIGRATION_REFERENCES_REMAIN', plan, updatedContent, updatedCategories };
+    }
     const legacy = await provider.getTaxonomyTermWithVersion('country', LEGACY_COUNTRY_ID);
     if (!legacy || legacy.version !== plan.legacyVersion) return { blocked: true, reason: 'MIGRATION_PLAN_STALE', plan, updatedContent, updatedCategories };
     await provider.deleteTaxonomyTerm('country', LEGACY_COUNTRY_ID, {
