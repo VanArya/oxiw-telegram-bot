@@ -107,7 +107,6 @@ async function createCatalogRuntime({
     paymentService = createPaymentAdminService({
       sheetsProvider: provider,
       approvalStore: paymentApprovalStore,
-      ...(clock === undefined ? {} : { clock }),
     });
     metadataProvider = createFirestoreCatalogMetadataProvider({ firestore, collections });
     auditEventSink = createFirestoreCatalogAuditEventSink({
