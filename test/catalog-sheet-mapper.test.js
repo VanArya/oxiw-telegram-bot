@@ -159,7 +159,16 @@ test('public DTO allowlists fields and excludes source row and Telegram file IDs
     id: 'movie:M-100',
     kind: 'movie',
     title: 'فیلم نمونه',
+    systemCode: 'M-100',
     releaseYear: 2020,
+    actors: 'بازیگر نمونه',
+    summary: 'خلاصهٔ ساختگی',
+    rating: 8.1,
+    language: 'فارسی',
+    suggested: true,
+    trailerUrl: 'https://example.invalid/trailer',
+    posterUrl: 'https://example.invalid/poster',
+    urlId: 'movie-sample',
   });
   assert.equal(JSON.stringify(dto).includes('fake-file-id'), false);
   assert.equal('sourceRecord' in dto, false);
@@ -239,4 +248,59 @@ test('does not classify an unknown producer country and records a safe warning',
   assert.deepEqual(mapped.mappingWarnings, [
     { field: 'سازنده', code: 'UNKNOWN_PRODUCER_COUNTRY' },
   ]);
+});
+
+test('public DTO maps complete current movie and series fields without exposing file IDs', () => {
+  const movie = mapCatalogSheetRow('سینمایی', {
+    'اسم فیلم': 'فیلم ایرانی',
+    'کد سیستم': 'M-201',
+    'سازنده': 'ایران',
+    'سال': '2025',
+    'بازیگران': 'بازیگر الف',
+    'خلاصه داستان': 'داستان آزمایشی',
+    'امتیاز': '۸٫۴',
+    'زبان': 'فارسی',
+    'پیشنهادی': 'پیشنهادی',
+    'لینک تریلر': 'https://example.invalid/trailer',
+    'پوستر فیلم': 'https://example.invalid/poster',
+    'شناسه URL': 'iranian-sample',
+    'Telegram File ID': 'secret-file-id',
+  });
+  movie.content.approvalStatus = 'approved';
+  movie.content.publicationStatus = 'published';
+  const movieDto = toPublicCatalogDto(movie);
+  assert.equal(movieDto.systemCode, 'M-201');
+  assert.equal(movieDto.countries[0].id, 'IR');
+  assert.equal(movieDto.actors, 'بازیگر الف');
+  assert.equal(movieDto.summary, 'داستان آزمایشی');
+  assert.equal(movieDto.language, 'فارسی');
+  assert.equal(movieDto.suggested, true);
+  assert.equal(movieDto.trailerUrl, 'https://example.invalid/trailer');
+  assert.equal(movieDto.posterUrl, 'https://example.invalid/poster');
+  assert.equal(movieDto.urlId, 'iranian-sample');
+  assert.equal(JSON.stringify(movieDto).includes('secret-file-id'), false);
+
+  const series = mapCatalogSheetRow('سریال', {
+    'اسم فیلم': 'سریال خارجی',
+    'کد سریال': '70711',
+    'کد قسمت': '',
+    'سازنده': 'کره جنوبی',
+    'سال شروع': '2021',
+    'سال پایان': 'در حال پخش',
+    'تعداد فصل و قسمت': '۲ فصل',
+    'امتیاز': '7.9',
+    'زبان': 'کره‌ای',
+    'پیشنهادی': 'خیر',
+    'Telegram File ID': 'secret-series-file-id',
+  });
+  series.content.approvalStatus = 'approved';
+  series.content.publicationStatus = 'published';
+  const seriesDto = toPublicCatalogDto(series);
+  assert.equal(seriesDto.systemCode, '70711');
+  assert.equal(seriesDto.countries[0].id, 'KR');
+  assert.equal(seriesDto.seriesMetadata.startYear, 2021);
+  assert.equal(seriesDto.seriesMetadata.isOngoing, true);
+  assert.equal(seriesDto.rating, 7.9);
+  assert.equal(seriesDto.suggested, false);
+  assert.equal(JSON.stringify(seriesDto).includes('secret-series-file-id'), false);
 });

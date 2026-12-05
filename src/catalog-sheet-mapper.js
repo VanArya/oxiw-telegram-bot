@@ -47,6 +47,21 @@ function optionalYear(row, fieldName) {
   return year;
 }
 
+
+function optionalSourceText(row, fieldName) {
+  const value = row?.[fieldName];
+  if (value === undefined || value === null) return undefined;
+  const text = String(value).normalize('NFC').trim();
+  return text === '' ? undefined : text;
+}
+
+function normalizeDigits(value) {
+  return String(value).replace(/[۰-۹]/gu, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/gu, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/\u066b/gu, '.')
+    .replace(/\u066c/gu, '');
+}
+
 function mapCatalogSheetRow(sheetName, row) {
   if (!isRecord(row)) {
     throw new TypeError('Row must be an object keyed by sheet headers.');
@@ -133,6 +148,37 @@ function toPublicCatalogDto(mappedRecord, { countryLabels = {}, genreLabels = {}
   }
 
   const dto = { id: content.id, kind: content.kind, title: content.title };
+  const sourceRecord = isRecord(mappedRecord.sourceRecord) ? mappedRecord.sourceRecord : {};
+  const codeHeader = content.kind === 'series'
+    ? (optionalSourceText(sourceRecord, 'کد سریال') ? 'کد سریال' : 'کد سیستم')
+    : 'کد سیستم';
+  const systemCode = optionalSourceText(sourceRecord, codeHeader);
+  if (systemCode) dto.systemCode = systemCode;
+
+  const sourceFields = [
+    ['actors', 'بازیگران'],
+    ['summary', 'خلاصه داستان'],
+    ['language', 'زبان'],
+    ['trailerUrl', 'لینک تریلر'],
+    ['posterUrl', 'پوستر فیلم'],
+    ['urlId', 'شناسه URL'],
+  ];
+  for (const [publicField, sourceField] of sourceFields) {
+    const value = optionalSourceText(sourceRecord, sourceField);
+    if (value !== undefined) dto[publicField] = value;
+  }
+
+  const rawRating = optionalSourceText(sourceRecord, 'امتیاز');
+  if (rawRating !== undefined) {
+    const rating = Number.parseFloat(normalizeDigits(rawRating).replace(',', '.'));
+    if (Number.isFinite(rating)) dto.rating = rating;
+  }
+
+  const suggested = optionalSourceText(sourceRecord, 'پیشنهادی');
+  if (suggested !== undefined) {
+    dto.suggested = ['پیشنهادی', 'بله', 'true', 'yes', '1']
+      .includes(suggested.toLocaleLowerCase('fa'));
+  }
   if (Number.isInteger(content.releaseYear)) {
     dto.releaseYear = content.releaseYear;
   }
