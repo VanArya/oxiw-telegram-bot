@@ -25,6 +25,7 @@ const elements = Object.fromEntries([
   'metadataGenres', 'metadataCategories', 'toast', 'categoryList', 'categoryForm', 'countryList', 'genreList',
   'countrySeedPlanButton', 'countrySeedApplyButton', 'countrySeedPlanOutput',
   'paymentRows', 'paymentStatus', 'paymentReport', 'paymentRefresh',
+  'receiptDialog', 'receiptPreview', 'receiptClose',
   'legacyCountryMigrationButton', 'legacyCountryMigrationOutput',
   'reconciliationButton', 'reconciliationOutput',
   'countryForm', 'genreForm', 'auditRows', 'auditPage', 'auditPrev', 'auditNext',
@@ -235,6 +236,34 @@ async function api(path, options = {}, allowRefresh = true) {
     return api(path, options, false);
   }
   return parseResponse(response);
+}
+
+async function apiBlob(path, allowRefresh = true) {
+  if (!currentUser) throw new ApiError(401, { error: { code: 'UNAUTHENTICATED' } });
+  let token;
+  try { token = await currentUser.getIdToken(); } catch {
+    throw new ApiError(401, { error: { code: 'UNAUTHENTICATED' } });
+  }
+  let response;
+  try {
+    response = await fetch(path, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(503, { error: { code: 'INTERNAL_ERROR' } });
+  }
+  if (response.status === 401 && allowRefresh) {
+    try { await currentUser.getIdToken(true); } catch { /* handled as a safe 401 below */ }
+    return apiBlob(path, false);
+  }
+  if (!response.ok) {
+    let payload = {};
+    try { payload = await response.json(); } catch { /* non-JSON error response */ }
+    throw new ApiError(response.status, payload);
+  }
+  return response.blob();
 }
 
 function reportApiError(error, fallback = 'درخواست انجام نشد.') {
@@ -2185,6 +2214,24 @@ function renderPaymentReport(report) {
   elements.paymentReport.append(reconciliation);
 }
 
+let receiptObjectUrl = null;
+
+async function showPaymentReceipt(request) {
+  try {
+    const blob = await apiBlob(`${API_ROOT}/payments/${request.rowNumber}/receipt`);
+    if (receiptObjectUrl) URL.revokeObjectURL(receiptObjectUrl);
+    receiptObjectUrl = URL.createObjectURL(blob);
+    elements.receiptPreview.src = receiptObjectUrl;
+    elements.receiptDialog.showModal();
+  } catch (error) {
+    if (error.status === 403) {
+      showToast('فقط مالک سامانه می‌تواند رسید را مشاهده کند.', 'error');
+    } else {
+      showToast(error.message || 'نمایش رسید ناموفق بود.', 'error');
+    }
+  }
+}
+
 function renderPaymentRows(requests) {
   elements.paymentRows.replaceChildren();
   if (!requests.length) {
@@ -2234,7 +2281,12 @@ function renderPaymentRows(requests) {
           showToast('کپی شناسهٔ رسید در این مرورگر پشتیبانی نمی‌شود.', 'error');
         }
       });
-      receiptCell.append(receipt, copy);
+      const preview = document.createElement('button');
+      preview.type = 'button';
+      preview.className = 'button button-small button-secondary';
+      preview.textContent = 'نمایش تصویر';
+      preview.addEventListener('click', () => void showPaymentReceipt(request));
+      receiptCell.append(receipt, copy, preview);
     } else {
       receiptCell.textContent = 'ثبت نشده';
     }
@@ -2475,6 +2527,12 @@ function wireUi() {
   elements.managerRefresh.addEventListener('click', () => void loadManagers());
   elements.paymentRefresh.addEventListener('click', () => void loadPayments());
   elements.paymentStatus.addEventListener('change', () => void loadPayments());
+  elements.receiptClose.addEventListener('click', () => elements.receiptDialog.close());
+  elements.receiptDialog.addEventListener('close', () => {
+    elements.receiptPreview.removeAttribute('src');
+    if (receiptObjectUrl) URL.revokeObjectURL(receiptObjectUrl);
+    receiptObjectUrl = null;
+  });
   elements.managerCancel.addEventListener('click', () => { elements.managerForm.hidden = true; });
   $$('[data-manager-cancel]').forEach((button) => button.addEventListener('click', () => {
     elements.managerForm.hidden = true;
