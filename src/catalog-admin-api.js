@@ -336,6 +336,10 @@ function createCatalogAdminApi({
       PAYMENT_NEEDS_REVIEW: [409, 'PAYMENT_NEEDS_REVIEW', 'وضعیت تلاش قبلی مبهم است و نیازمند بررسی دستی است.'],
       PAYMENT_WALLET_NOT_FOUND: [409, 'PAYMENT_WALLET_NOT_FOUND', 'کیف پول کاربر پیدا نشد.'],
       PAYMENT_WALLET_INVALID: [409, 'PAYMENT_WALLET_INVALID', 'موجودی کیف پول معتبر نیست.'],
+      PAYMENT_RECEIPT_NOT_FOUND: [404, 'PAYMENT_RECEIPT_NOT_FOUND', 'رسید برای این درخواست ثبت نشده است.'],
+      PAYMENT_RECEIPT_PROXY_NOT_CONFIGURED: [503, 'PAYMENT_RECEIPT_PROXY_NOT_CONFIGURED', 'نمایش تصویر رسید هنوز پیکربندی نشده است.'],
+      PAYMENT_RECEIPT_UNAVAILABLE: [502, 'PAYMENT_RECEIPT_UNAVAILABLE', 'دریافت تصویر رسید از تلگرام ناموفق بود.'],
+      PAYMENT_RECEIPT_TOO_LARGE: [413, 'PAYMENT_RECEIPT_TOO_LARGE', 'حجم تصویر رسید بیش از حد مجاز است.'],
     };
     const response = responses[error?.code];
     if (response) return sendError(res, response[0], response[1], response[2]);
@@ -1402,6 +1406,25 @@ function createCatalogAdminApi({
     try {
       const data = await paymentService.getReport();
       return res.json({ data });
+    } catch (error) {
+      return sendPaymentError(error, res);
+    }
+  }));
+
+  app.get(`${BASE_PATH}/payments/:rowNumber/receipt`, requireOwner, asyncRoute(async (req, res) => {
+    if (!paymentService || typeof paymentService.getReceiptImage !== 'function') {
+      return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت رسید پرداخت پیکربندی نشده است.');
+    }
+    const rowNumber = Number(req.params.rowNumber);
+    if (!Number.isSafeInteger(rowNumber) || rowNumber < 2) {
+      return sendError(res, 400, 'INVALID_PAYMENT_REQUEST', 'شمارهٔ ردیف درخواست معتبر نیست.');
+    }
+    try {
+      const image = await paymentService.getReceiptImage({ rowNumber });
+      res.set('Content-Type', image.contentType);
+      res.set('Cache-Control', 'private, no-store');
+      res.set('X-Content-Type-Options', 'nosniff');
+      return res.status(200).send(image.buffer);
     } catch (error) {
       return sendPaymentError(error, res);
     }

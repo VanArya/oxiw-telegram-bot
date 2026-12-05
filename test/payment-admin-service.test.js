@@ -121,3 +121,62 @@ test('moves ambiguous partial approvals to manual review', async () => {
   assert.equal(sheets.state.wallet[1][2], 7);
   assert.ok(store.calls.some((call) => call.review === 'approval_failed_after_write'));
 });
+
+test('proxies receipt images server-side without exposing the bot token to the UI', async () => {
+  const sheets = makeSheets({ payments, wallet, transactions });
+  const urls = [];
+  const service = createPaymentAdminService({
+    sheetsProvider: sheets,
+    approvalStore: makeStore(),
+    telegramBotToken: 'server-only-token',
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (url.includes('/getFile?')) {
+        return {
+          ok: true,
+          async json() { return { ok: true, result: { file_path: 'photos/receipt.jpg' } }; },
+        };
+      }
+      return {
+        ok: true,
+        headers: { get(name) { return name === 'content-type' ? 'image/jpeg' : '4'; } },
+        async arrayBuffer() { return Uint8Array.from([1, 2, 3, 4]).buffer; },
+      };
+    },
+  });
+  const result = await service.getReceiptImage({ rowNumber: 2 });
+  assert.equal(result.contentType, 'image/jpeg');
+  assert.deepEqual([...result.buffer], [1, 2, 3, 4]);
+  assert.equal(urls.length, 2);
+  assert.ok(urls[0].includes('server-only-token'));
+  assert.ok(urls[1].includes('server-only-token'));
+});
+
+test('fails closed when receipt proxy credentials are not configured', async () => {
+  const sheets = makeSheets({ payments, wallet, transactions });
+  const service = createPaymentAdminService({
+    sheetsProvider: sheets,
+    approvalStore: makeStore(),
+  });
+  await assert.rejects(
+    service.getReceiptImage({ rowNumber: 2 }),
+    (error) => error.code === 'PAYMENT_RECEIPT_PROXY_NOT_CONFIGURED',
+  );
+});
+
+test('rejects unsafe Telegram file paths', async () => {
+  const sheets = makeSheets({ payments, wallet, transactions });
+  const service = createPaymentAdminService({
+    sheetsProvider: sheets,
+    approvalStore: makeStore(),
+    telegramBotToken: 'server-only-token',
+    fetchImpl: async () => ({
+      ok: true,
+      async json() { return { ok: true, result: { file_path: '../secrets' } }; },
+    }),
+  });
+  await assert.rejects(
+    service.getReceiptImage({ rowNumber: 2 }),
+    (error) => error.code === 'PAYMENT_RECEIPT_UNAVAILABLE',
+  );
+});
