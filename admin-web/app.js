@@ -1912,6 +1912,7 @@ async function applyCountryTaxonomySeedPlan() {
 }
 
 async function runLegacyCountryMigration() {
+  const formatNumber = (value) => Number(value || 0).toLocaleString('fa-IR');
   const button = elements.legacyCountryMigrationButton;
   const output = elements.legacyCountryMigrationOutput;
   if (!session?.roles?.includes('administrator')) {
@@ -1929,11 +1930,11 @@ async function runLegacyCountryMigration() {
     const counts = report.counts || {};
     const lines = [
       'پیش‌نمایش فقط‌خواندنی؛ هنوز هیچ داده‌ای تغییر نکرده است.',
-      `ارجاعات محتوایی نیازمند اصلاح: ${fa(counts.contentUpdates || 0)}`,
-      `فیلترهای دسته‌بندی نیازمند اصلاح: ${fa(counts.categoryUpdates || 0)}`,
-      `ایجاد شناسهٔ KR: ${fa(counts.createCanonical || 0)}`,
-      `حذف شناسهٔ KO: ${fa(counts.deleteLegacy || 0)}`,
-      `تعارض‌ها: ${fa(counts.conflicts || 0)}`,
+      `ارجاعات محتوایی نیازمند اصلاح: ${formatNumber(counts.contentUpdates || 0)}`,
+      `فیلترهای دسته‌بندی نیازمند اصلاح: ${formatNumber(counts.categoryUpdates || 0)}`,
+      `ایجاد شناسهٔ KR: ${formatNumber(counts.createCanonical || 0)}`,
+      `حذف شناسهٔ KO: ${formatNumber(counts.deleteLegacy || 0)}`,
+      `تعارض‌ها: ${formatNumber(counts.conflicts || 0)}`,
     ];
     if (Array.isArray(report.conflicts) && report.conflicts.length) {
       report.conflicts.forEach((item) => lines.push(`• ${item.reason || 'تعارض نامشخص'}`));
@@ -1964,8 +1965,8 @@ async function runLegacyCountryMigration() {
     output.textContent += [
       '',
       'نتیجهٔ Apply:',
-      `محتواهای اصلاح‌شده: ${fa(result.counts?.updatedContent || 0)}`,
-      `فیلترهای اصلاح‌شده: ${fa(result.counts?.updatedCategories || 0)}`,
+      `محتواهای اصلاح‌شده: ${formatNumber(result.counts?.updatedContent || 0)}`,
+      `فیلترهای اصلاح‌شده: ${formatNumber(result.counts?.updatedCategories || 0)}`,
       `KR ایجاد شد: ${result.createdCanonical ? 'بله' : 'خیر'}`,
       `KO حذف شد: ${result.deletedLegacy ? 'بله' : 'خیر'}`,
     ].join('\n');
@@ -1975,9 +1976,9 @@ async function runLegacyCountryMigration() {
     output.textContent += [
       '',
       'بازبینی پس از مهاجرت:',
-      `ارجاعات محتوایی باقی‌مانده: ${fa(finalCounts.contentUpdates || 0)}`,
-      `فیلترهای باقی‌مانده: ${fa(finalCounts.categoryUpdates || 0)}`,
-      `تعارض‌ها: ${fa(finalCounts.conflicts || 0)}`,
+      `ارجاعات محتوایی باقی‌مانده: ${formatNumber(finalCounts.contentUpdates || 0)}`,
+      `فیلترهای باقی‌مانده: ${formatNumber(finalCounts.categoryUpdates || 0)}`,
+      `تعارض‌ها: ${formatNumber(finalCounts.conflicts || 0)}`,
       `KO باقی‌مانده: ${verification.body.data.legacyExists ? 'بله' : 'خیر'}`,
     ].join('\n');
     if ((finalCounts.contentUpdates || 0) || (finalCounts.categoryUpdates || 0) ||
