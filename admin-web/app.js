@@ -2160,12 +2160,12 @@ function paymentNumber(value) {
 function renderPaymentReport(report) {
   elements.paymentReport.replaceChildren();
   const cards = [
-    ['در انتظار بررسی', report?.pendingRequests],
-    ['درخواست‌های تأییدشده', report?.approvedRequests],
+    ['در انتظار بررسی', report?.pendingReviewCount],
+    ['درخواست‌های تأییدشده', report?.approvedCount],
     ['مبلغ تأییدشده (تومان)', report?.approvedRevenue],
     ['توکن شارژشده', report?.approvedTokens],
     ['تراکنش‌های مغایر', report?.mismatchedTransactions?.length || 0],
-    ['تراکنش‌های بدون درخواست', report?.orphanTransactions?.length || 0],
+    ['تراکنش‌های بدون درخواست', report?.orphanLedgerTransactions?.length || 0],
   ];
   cards.forEach(([label, value], index) => {
     const card = document.createElement('article');
