@@ -46,7 +46,7 @@ function createFirestorePaymentApprovalStore({
       const current = approvalSnapshot.exists ? approvalSnapshot.data() : null;
 
       if (current?.status === 'completed') {
-        return { status: 'completed', approvalKey };
+        return { status: 'completed', approvalKey, decision: current.decision || 'approved' };
       }
       if (current?.status === 'needs_review') {
         return { status: 'needs_review', approvalKey, phase: current.phase };
@@ -157,8 +157,20 @@ function createFirestorePaymentApprovalStore({
       if (!Number.isFinite(newBalance)) throw new TypeError('A final wallet balance is required.');
       return updateState(rowNumber, {
         status: 'completed',
+        decision: 'approved',
         phase: 'completed',
         newBalance,
+        completedAtMs: clock(),
+      }, { releaseLock: true });
+    },
+    async completeDecision({ rowNumber, decision }) {
+      if (!['approved', 'rejected'].includes(decision)) {
+        throw new TypeError('Invalid payment decision.');
+      }
+      return updateState(rowNumber, {
+        status: 'completed',
+        decision,
+        phase: 'completed',
         completedAtMs: clock(),
       }, { releaseLock: true });
     },
