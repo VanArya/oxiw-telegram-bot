@@ -105,6 +105,17 @@ async function createLegacyCountryMigrationPlan(provider) {
     }
   }
 
+  const hasLegacyReferences = contentUpdates.length > 0 || categoryUpdates.length > 0;
+  if (!legacy && hasLegacyReferences) {
+    conflicts.push({ reason: 'LEGACY_TERM_MISSING_WITH_REFERENCES' });
+  }
+  if (legacy && !legacy.enabled && hasLegacyReferences) {
+    conflicts.push({ reason: 'LEGACY_TERM_DISABLED_WITH_REFERENCES' });
+  }
+  if (canonical && !canonical.enabled && hasLegacyReferences) {
+    conflicts.push({ reason: 'CANONICAL_TERM_DISABLED_WITH_REFERENCES' });
+  }
+
   const plan = {
     legacyExists: Boolean(legacy),
     canonicalExists: Boolean(canonical),
