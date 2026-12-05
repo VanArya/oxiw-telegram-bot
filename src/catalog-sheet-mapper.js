@@ -57,7 +57,9 @@ function optionalSourceText(row, fieldName) {
 
 function normalizeDigits(value) {
   return String(value).replace(/[۰-۹]/gu, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
-    .replace(/[٠-٩]/gu, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+    .replace(/[٠-٩]/gu, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/\u066b/gu, '.')
+    .replace(/\u066c/gu, '');
 }
 
 function mapCatalogSheetRow(sheetName, row) {
