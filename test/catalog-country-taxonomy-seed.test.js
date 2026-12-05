@@ -66,7 +66,10 @@ test('seed plan blocks a country label assigned to another ID and duplicate cate
       filters: { field: 'kind', op: 'eq', value: 'movie' } },
   ];
   const plan = planCountryTaxonomySeed(terms, categories);
-  assert.ok(plan.conflicts.some((conflict) => conflict.entity === 'country' && conflict.reason === 'LABEL_OWNED_BY_OTHER_ID'));
+  const labelConflict = plan.conflicts.find((conflict) =>
+    conflict.entity === 'country' && conflict.reason === 'LABEL_OWNED_BY_OTHER_ID');
+  assert.ok(labelConflict);
+  assert.deepEqual(labelConflict.conflictingTerms, [{ id: 'USA', labelFa: 'آمریکا' }]);
   assert.ok(plan.conflicts.some((conflict) => conflict.entity === 'category' && conflict.reason === 'DUPLICATE_EXISTING_SLUG'));
 });
 
