@@ -90,3 +90,17 @@ test('serializes a rejection decision against any later approval of the same req
   assert.equal(retry.status, 'completed');
   assert.equal(retry.decision, 'rejected');
 });
+
+test('keeps the shared wallet lock active for ten minutes by default', async () => {
+  const firestore = new FakeFirestore();
+  let now = 50000;
+  const store = createFirestorePaymentApprovalStore({
+    firestore, spreadsheetId: 'sheet-1', clock: () => now,
+  });
+  const input = { rowNumber: 20, telegramId: 'user-20', tokenAmount: 1 };
+  assert.equal((await store.claim(input)).status, 'claimed');
+  now += 120001;
+  assert.equal((await store.claim(input)).status, 'processing');
+  now += 480000;
+  assert.equal((await store.claim(input)).status, 'needs_review');
+});
