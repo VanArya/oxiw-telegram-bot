@@ -24,6 +24,7 @@ const elements = Object.fromEntries([
   'contentDialog', 'dialogMessage', 'metadataForm', 'metadataSave', 'metadataCountries',
   'metadataGenres', 'metadataCategories', 'toast', 'categoryList', 'categoryForm', 'countryList', 'genreList',
   'countrySeedPlanButton', 'countrySeedApplyButton', 'countrySeedPlanOutput',
+  'legacyCountryMigrationButton', 'legacyCountryMigrationOutput',
   'reconciliationButton', 'reconciliationOutput',
   'countryForm', 'genreForm', 'auditRows', 'auditPage', 'auditPrev', 'auditNext',
   'managerNav', 'managerNew', 'managerRefresh', 'managerMessage', 'managerForm',
@@ -1910,6 +1911,89 @@ async function applyCountryTaxonomySeedPlan() {
   }
 }
 
+async function runLegacyCountryMigration() {
+  const button = elements.legacyCountryMigrationButton;
+  const output = elements.legacyCountryMigrationOutput;
+  if (!session?.roles?.includes('administrator')) {
+    showToast('این عملیات فقط برای مالک سامانه مجاز است.', 'error');
+    return;
+  }
+
+  setBusy(button, true);
+  button.textContent = 'در حال بررسی Firestore…';
+  output.hidden = false;
+  output.textContent = 'در حال تهیهٔ پیش‌نمایش فقط‌خواندنی…';
+  try {
+    const preview = await api(`${API_ROOT}/maintenance/country-taxonomy/legacy-ko-plan`);
+    const report = preview.body.data;
+    const counts = report.counts || {};
+    const lines = [
+      'پیش‌نمایش فقط‌خواندنی؛ هنوز هیچ داده‌ای تغییر نکرده است.',
+      `ارجاعات محتوایی نیازمند اصلاح: ${fa(counts.contentUpdates || 0)}`,
+      `فیلترهای دسته‌بندی نیازمند اصلاح: ${fa(counts.categoryUpdates || 0)}`,
+      `ایجاد شناسهٔ KR: ${fa(counts.createCanonical || 0)}`,
+      `حذف شناسهٔ KO: ${fa(counts.deleteLegacy || 0)}`,
+      `تعارض‌ها: ${fa(counts.conflicts || 0)}`,
+    ];
+    if (Array.isArray(report.conflicts) && report.conflicts.length) {
+      report.conflicts.forEach((item) => lines.push(`• ${item.reason || 'تعارض نامشخص'}`));
+    }
+    output.textContent = lines.join('\\n');
+
+    if ((counts.conflicts || 0) > 0) {
+      showToast('مهاجرت به دلیل تعارض متوقف شد؛ هیچ Apply انجام نشد.', 'error');
+      return;
+    }
+    const changeCount = (counts.contentUpdates || 0) + (counts.categoryUpdates || 0) +
+      (counts.createCanonical || 0) + (counts.deleteLegacy || 0);
+    if (changeCount === 0) {
+      showToast('مهاجرتی باقی نمانده است؛ وضعیت از قبل استاندارد است.');
+      return;
+    }
+
+    button.textContent = 'در حال اجرای مهاجرت…';
+    output.textContent += '\\n\\nپیش‌نمایش بدون تعارض بود؛ Apply با همان planHash و کنترل تازگی سمت سرور آغاز شد.';
+    const applied = await api(`${API_ROOT}/maintenance/country-taxonomy/legacy-ko-apply`, {
+      method: 'POST',
+      body: JSON.stringify({
+        confirmation: 'MIGRATE_LEGACY_COUNTRY_KO_TO_KR',
+        planHash: report.planHash,
+      }),
+    });
+    const result = applied.body.data;
+    output.textContent += [
+      '',
+      'نتیجهٔ Apply:',
+      `محتواهای اصلاح‌شده: ${fa(result.counts?.updatedContent || 0)}`,
+      `فیلترهای اصلاح‌شده: ${fa(result.counts?.updatedCategories || 0)}`,
+      `KR ایجاد شد: ${result.createdCanonical ? 'بله' : 'خیر'}`,
+      `KO حذف شد: ${result.deletedLegacy ? 'بله' : 'خیر'}`,
+    ].join('\\n');
+    showToast('مهاجرت KO به KR با موفقیت اجرا شد.');
+    const verification = await api(`${API_ROOT}/maintenance/country-taxonomy/legacy-ko-plan`);
+    const finalCounts = verification.body.data.counts || {};
+    output.textContent += [
+      '',
+      'بازبینی پس از مهاجرت:',
+      `ارجاعات محتوایی باقی‌مانده: ${fa(finalCounts.contentUpdates || 0)}`,
+      `فیلترهای باقی‌مانده: ${fa(finalCounts.categoryUpdates || 0)}`,
+      `تعارض‌ها: ${fa(finalCounts.conflicts || 0)}`,
+      `KO باقی‌مانده: ${verification.body.data.legacyExists ? 'بله' : 'خیر'}`,
+    ].join('\\n');
+    if ((finalCounts.contentUpdates || 0) || (finalCounts.categoryUpdates || 0) ||
+        (finalCounts.conflicts || 0) || verification.body.data.legacyExists) {
+      showToast('مهاجرت کامل نیست؛ گزارش بازبینی را بررسی کنید.', 'error');
+    }
+    await loadTaxonomy('country');
+  } catch (error) {
+    output.textContent += `\\n\\nعملیات متوقف شد: ${error.message || 'خطای نامشخص'}`;
+    reportApiError(error);
+  } finally {
+    setBusy(button, false);
+    button.textContent = 'بررسی و اجرای مهاجرت';
+  }
+}
+
 async function loadTaxonomy(type) {
   const list = type === 'country' ? elements.countryList : elements.genreList;
   try {
@@ -2322,6 +2406,7 @@ function wireUi() {
   $('#add-localized-title').addEventListener('click', () => addLocalizedTitle());
   $$('.taxonomy-new').forEach((button) => button.addEventListener('click', () => newTaxonomy(button.dataset.type)));
   elements.countrySeedPlanButton.addEventListener('click', () => void loadCountryTaxonomySeedPlan());
+  elements.legacyCountryMigrationButton.addEventListener('click', () => void runLegacyCountryMigration());
   elements.reconciliationButton.addEventListener('click', () => void loadReconciliationReport());
   elements.countrySeedApplyButton.addEventListener('click', () => void applyCountryTaxonomySeedPlan());
   elements.countryForm.addEventListener('submit', (event) => void saveTaxonomy(event, 'country'));
