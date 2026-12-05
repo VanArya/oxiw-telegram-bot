@@ -6,6 +6,7 @@ const express = require('express');
 const { createCatalogApi } = require('./catalog-api');
 const { createCatalogAdminApi } = require('./catalog-admin-api');
 const { createCatalogAdminContentReader } = require('./catalog-admin-content-reader');
+const { createInMemoryRateLimiter } = require('./catalog-rate-limit');
 const { assertCatalogMetadataProvider } = require('./catalog-metadata-provider');
 const {
   assertVersionedWritableCatalogMetadataProvider,
@@ -120,6 +121,16 @@ function createCatalogHttpService({
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  const publicRateLimit = createInMemoryRateLimiter({
+    windowMs: 60000,
+    maxRequests: 300,
+  });
+  const adminRateLimit = createInMemoryRateLimiter({
+    windowMs: 60000,
+    maxRequests: 120,
+  });
 
   const adminWebRoot = path.resolve(__dirname, '..', 'admin-web');
   const sendAdminIndex = (req, res) => {
@@ -209,6 +220,18 @@ function createCatalogHttpService({
     } catch {
       return res.status(503).json({ status: 'not_ready' });
     }
+  });
+
+  // Apply separate per-client limits to public catalog reads and authenticated
+  // admin mutations. Render's trusted proxy hop supplies req.ip.
+  app.use((req, res, next) => {
+    if (isUnderPath(req.path, PUBLIC_CATALOG_PATH)) {
+      return publicRateLimit(req, res, next);
+    }
+    if (isUnderPath(req.path, ADMIN_CATALOG_PATH)) {
+      return adminRateLimit(req, res, next);
+    }
+    return next();
   });
 
   // The child apps retain their existing routes, 404 behavior, and error
