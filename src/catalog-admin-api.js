@@ -14,6 +14,10 @@ const { normalizeCatalogAdminRoles } = require('./catalog-admin-role-provider');
 const { PRODUCER_COUNTRIES } = require('./catalog-producer-country');
 const { isProducerCountry } = require('./catalog-producer-country');
 const {
+  applyLegacyCountryMigration,
+  createLegacyCountryMigrationPlan,
+} = require('./catalog-legacy-country-migration');
+const {
   COUNTRY_CATEGORIES,
   COUNTRY_TERMS,
   applyCountryTaxonomySeed,
@@ -967,6 +971,52 @@ function createCatalogAdminApi({
     };
     return res.json({ data: report });
   }));
+
+  app.get(`${BASE_PATH}/maintenance/country-taxonomy/legacy-ko-plan`,
+    requireOwner,
+    asyncRoute(async (_req, res) => {
+      const plan = await createLegacyCountryMigrationPlan(provider);
+      return res.json({ data: {
+        mode: 'dry-run',
+        planHash: plan.planHash,
+        counts: plan.counts,
+        legacyExists: plan.legacyExists,
+        canonicalExists: plan.canonicalExists,
+        conflicts: plan.conflicts,
+      } });
+    }));
+
+  app.post(`${BASE_PATH}/maintenance/country-taxonomy/legacy-ko-apply`,
+    requireOwner,
+    parseJson,
+    asyncRoute(async (req, res) => {
+      requireBodyKeys(req.body, ['confirmation', 'planHash']);
+      if (req.body.confirmation !== 'MIGRATE_LEGACY_COUNTRY_KO_TO_KR' ||
+          typeof req.body.planHash !== 'string' || !/^[a-f0-9]{64}$/.test(req.body.planHash)) {
+        throw new CatalogInputError();
+      }
+      const result = await applyLegacyCountryMigration({
+        provider,
+        actorId: res.locals.catalogAdminPrincipal.subjectId,
+        expectedPlanHash: req.body.planHash,
+      });
+      if (result.blocked) {
+        const code = result.reason === 'MIGRATION_CONFLICT'
+          ? 'MIGRATION_CONFLICT'
+          : 'MIGRATION_PLAN_STALE';
+        return sendError(res, 409, code,
+          'پیش‌شرط‌های مهاجرت برقرار نیست؛ هیچ ادامه‌ای انجام نشد. ابتدا پیش‌نمایش تازه بگیرید.');
+      }
+      return res.json({ data: {
+        mode: 'apply',
+        createdCanonical: result.createdCanonical,
+        deletedLegacy: result.deletedLegacy,
+        counts: {
+          updatedContent: result.updatedContent.length,
+          updatedCategories: result.updatedCategories.length,
+        },
+      } });
+    }));
 
   app.post(`${BASE_PATH}/maintenance/country-taxonomy/seed-apply`,
     requirePermission(PERMISSIONS.TAXONOMIES_MANAGE),
