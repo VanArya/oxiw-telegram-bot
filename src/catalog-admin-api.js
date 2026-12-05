@@ -958,6 +958,10 @@ function createCatalogAdminApi({
         entity: conflict.entity,
         ...(conflict.id ? { id: conflict.id } : {}),
         ...(conflict.slug ? { slug: conflict.slug } : {}),
+        ...(conflict.labelFa ? { labelFa: conflict.labelFa } : {}),
+        ...(Array.isArray(conflict.conflictingTerms) ? {
+          conflictingTerms: conflict.conflictingTerms.map(({ id, labelFa }) => ({ id, labelFa })),
+        } : {}),
         ...(conflict.reason ? { reason: conflict.reason } : {}),
       })),
     };

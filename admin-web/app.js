@@ -1827,8 +1827,12 @@ function renderCountryTaxonomySeedPlan(report) {
     `${category.slug} — ${category.titleFa}`);
   append('دسته‌های پیشنهادی برای اصلاح', report.updateCategories, (category) =>
     `${category.slug} — ${category.previousTitleFa} ← ${category.titleFa}`);
-  append('تعارض‌هایی که Apply را متوقف می‌کنند', report.conflicts, (conflict) =>
-    `${conflict.entity || 'item'} · ${conflict.id || conflict.slug || 'بدون شناسه'} · ${conflict.reason || 'نیازمند بررسی'}`);
+  append('تعارض‌هایی که Apply را متوقف می‌کنند', report.conflicts, (conflict) => {
+    const owners = Array.isArray(conflict.conflictingTerms) && conflict.conflictingTerms.length
+      ? ` · مالک فعلی برچسب: ${conflict.conflictingTerms.map((term) => `${term.id} (${term.labelFa})`).join('، ')}`
+      : '';
+    return `${conflict.entity || 'item'} · ${conflict.id || conflict.slug || 'بدون شناسه'} · ${conflict.reason || 'نیازمند بررسی'}${owners}`;
+  });
   elements.countrySeedPlanOutput.textContent = lines.join('\n');
   elements.countrySeedPlanOutput.hidden = false;
   const changeCount = (counts.createTerms || 0) + (counts.updateTerms || 0) +
