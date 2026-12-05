@@ -298,5 +298,12 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     <script src="/admin/auth-session-coordinator.js"></script>
     <script type="module" src="/admin/app.js"></script>
+    <dialog id="receipt-dialog" style="width:min(92vw,900px);max-height:92vh;border:0;border-radius:16px;padding:18px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
+        <strong>تصویر رسید پرداخت</strong>
+        <button id="receipt-close" class="button button-secondary" type="button">بستن</button>
+      </div>
+      <img id="receipt-preview" alt="تصویر رسید پرداخت" style="display:block;max-width:100%;max-height:78vh;margin:auto;object-fit:contain;" />
+    </dialog>
   </body>
 </html>
