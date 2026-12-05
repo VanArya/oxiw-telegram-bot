@@ -1,6 +1,11 @@
 const express = require("express");
 const fs = require("fs");
 const { google } = require("googleapis");
+const { createTelegramCatalogClient } = require("./src/telegram-catalog-client");
+
+const catalogClient = createTelegramCatalogClient({
+  baseUrl: process.env.CATALOG_API_BASE_URL || "https://oxiw-catalog-core.onrender.com"
+});
 const {
   registerTelegramWebhook,
   logSafeError,
@@ -112,93 +117,12 @@ async function getGoogleSheets() {
 }
 
 
-async function getMovies() {
-
-  const sheets =
-    await getGoogleSheets();
-
-  const response =
-    await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
-      range: "سینمایی"
-    });
-
-  const values =
-    response.data.values || [];
-
-  if (values.length < 2) {
-    return [];
-  }
-
-  const headers =
-    values[0].map(header =>
-      String(header).trim()
-    );
-
-  return values
-    .slice(1)
-    .filter(row =>
-      row.some(value =>
-        String(value || "").trim() !== ""
-      )
-    )
-    .map(row => {
-
-      const movie = {};
-
-      headers.forEach((header, index) => {
-        movie[header] =
-          row[index] || "";
-      });
-
-      return movie;
-    });
+async function getMovies(options = {}) {
+  return catalogClient.listMovies(options);
 }
 
-async function getSeries() {
-
-  const sheets =
-    await getGoogleSheets();
-
-  const response =
-    await sheets.spreadsheets.values.get({
-      spreadsheetId: SPREADSHEET_ID,
-      range: "سریال"
-    });
-
-  const values =
-    response.data.values || [];
-
-  if (values.length < 2) {
-    return [];
-  }
-
-  // نرمال‌سازی نام ستون‌ها
-  const headers =
-    values[0].map(header =>
-      String(header)
-        .trim()
-        .replace(/\s+/g, " ")
-    );
-
-  return values
-    .slice(1)
-    .filter(row =>
-      row.some(value =>
-        String(value || "").trim() !== ""
-      )
-    )
-    .map(row => {
-
-      const series = {};
-
-      headers.forEach((header, index) => {
-        series[header] =
-          row[index] || "";
-      });
-
-      return series;
-    });
+async function getSeries(options = {}) {
+  return catalogClient.listSeries(options);
 }
 
 /* =========================
@@ -796,6 +720,7 @@ async function showMovie(chatId, movie, isRecommendation = false) {
   
   let message =
     `🎬 ${movie["اسم فیلم"] || "بدون نام"}\n\n`;
+  if (movie["سازنده"]) message += `🌍 کشور سازنده: ${movie["سازنده"]}\n`;
 
   if (movie["سال"]) {
 
@@ -951,6 +876,7 @@ async function showSeries(chatId, series, isRecommendation = false) {
   
     let message =
     `📺 ${series["اسم فیلم"] || "بدون نام"}\n\n`;
+  if (series["سازنده"]) message += `🌍 کشور سازنده: ${series["سازنده"]}\n`;
 
   if (
     series["سال شروع"] ||
@@ -1086,205 +1012,66 @@ if (isRecommendation) {
    جستجوی فیلم
 ========================= */
 
-async function searchMovies(
-  chatId,
-  searchText
-) {
-
-  const movies =
-    await getMovies();
-
-  const search =
-    searchText
-      .trim()
-      .toLowerCase();
-
-
-  const results =
-    movies
-      .filter(movie => {
-
-        const title =
-          String(
-            movie["اسم فیلم"] || ""
-          )
-            .toLowerCase();
-
-        return title.includes(search);
-
-      })
-      .slice(0, 10);
-
-
-  if (!results.length) {
-
-    await sendTelegramMessage(
-      chatId,
-
-      "❌ فیلمی با این نام پیدا نشد.\n\n" +
-      "نام دیگری وارد کنید.",
-
-      [
-        getHomeButton()
-      ]
-    );
-
+async function searchMovies(chatId, searchText, origin) {
+  let results;
+  try {
+    results = await catalogClient.searchMovies(searchText, origin);
+  } catch (error) {
+    logSafeError(console, "Catalog movie search error", error);
+    await sendTelegramMessage(chatId, "❌ دریافت کاتالوگ فیلم در حال حاضر ممکن نیست. لطفاً کمی بعد دوباره تلاش کنید.", [getHomeButton()]);
     return;
   }
 
+  results = results.slice(0, 10);
+  if (!results.length) {
+    await sendTelegramMessage(chatId, "❌ فیلمی با این نام در محدوده انتخاب‌شده پیدا نشد.\n\nنام دیگری وارد کنید.", [getHomeButton()]);
+    return;
+  }
 
-  const keyboard =
-    results.map(
-      (movie, index) => {
+  const keyboard = results.map((movie, index) => {
+    const title = movie["اسم فیلم"] || "بدون نام";
+    const country = movie["سازنده"] ? ` · ${movie["سازنده"]}` : "";
+    const year = movie["سال"] ? ` — ${movie["سال"]}` : "";
+    return [{
+      text: `${index + 1}. ${title}${country}${year}`,
+      callback_data: `movie_${index}`
+    }];
+  });
+  keyboard.push(getHomeButton());
 
-        const title =
-          movie["اسم فیلم"] ||
-          "بدون نام";
-
-        const year =
-          movie["سال"]
-            ? ` — ${movie["سال"]}`
-            : "";
-
-        return [
-          {
-            text:
-              `${index + 1}. ${title}${year}`,
-
-            callback_data:
-              `movie_${index}`
-          }
-        ];
-
-      }
-    );
-
-
-  keyboard.push(
-    getHomeButton()
-  );
-
-
-  userStates.set(
-    chatId,
-    {
-      mode: "movie_results",
-      results: results
-    }
-  );
-
-
-  await sendTelegramMessage(
-    chatId,
-
-    "🎬 نتایج جستجو:\n\n" +
-    "فیلم موردنظر را انتخاب کنید:",
-
-    keyboard
-  );
+  userStates.set(chatId, { mode: "movie_results", results });
+  await sendTelegramMessage(chatId, "🎬 نتایج جستجو:\n\nفیلم موردنظر را انتخاب کنید:", keyboard);
 }
 
-async function searchSeries(
-  chatId,
-  searchText
-) {
-
-  const series =
-    await getSeries();
-
-  const search =
-    searchText
-      .trim()
-      .toLowerCase();
-
-  const results =
-    series
-      .filter(item => {
-
-        const title =
-          String(
-            item["اسم فیلم"] || ""
-          ).toLowerCase();
-
-        return title.includes(search);
-
-      })
-      .slice(0, 10);
-
-
-  if (!results.length) {
-
-    await sendTelegramMessage(
-
-      chatId,
-
-      "❌ سریالی با این نام پیدا نشد.\n\n" +
-      "نام دیگری وارد کنید.",
-
-      [
-        getHomeButton()
-      ]
-
-    );
-
+async function searchSeries(chatId, searchText, origin) {
+  let results;
+  try {
+    results = await catalogClient.searchSeries(searchText, origin);
+  } catch (error) {
+    logSafeError(console, "Catalog series search error", error);
+    await sendTelegramMessage(chatId, "❌ دریافت کاتالوگ سریال در حال حاضر ممکن نیست. لطفاً کمی بعد دوباره تلاش کنید.", [getHomeButton()]);
     return;
   }
 
+  results = results.slice(0, 10);
+  if (!results.length) {
+    await sendTelegramMessage(chatId, "❌ سریالی با این نام در محدوده انتخاب‌شده پیدا نشد.\n\nنام دیگری وارد کنید.", [getHomeButton()]);
+    return;
+  }
 
-  const keyboard =
-    results.map(
-      (item, index) => {
+  const keyboard = results.map((item, index) => {
+    const title = item["اسم فیلم"] || "بدون نام";
+    const country = item["سازنده"] ? ` · ${item["سازنده"]}` : "";
+    const year = item["سال شروع"] ? ` — ${item["سال شروع"]}` : "";
+    return [{
+      text: `${index + 1}. ${title}${country}${year}`,
+      callback_data: `series_${index}`
+    }];
+  });
+  keyboard.push(getHomeButton());
 
-        const title =
-          item["اسم فیلم"] ||
-          "بدون نام";
-
-        const year =
-          item["سال"]
-            ? ` — ${item["سال"]}`
-            : "";
-
-        return [
-          {
-            text:
-              `${index + 1}. ${title}${year}`,
-
-            callback_data:
-              `series_${index}`
-          }
-        ];
-
-      }
-    );
-
-
-  keyboard.push(
-    getHomeButton()
-  );
-
-
-  userStates.set(
-
-    chatId,
-
-    {
-      mode: "series_results",
-      results: results
-    }
-
-  );
-
-
-  await sendTelegramMessage(
-
-    chatId,
-
-    "📺 نتایج جستجوی سریال:\n\n" +
-    "سریال موردنظر را انتخاب کنید:",
-
-    keyboard
-
-  );
+  userStates.set(chatId, { mode: "series_results", results });
+  await sendTelegramMessage(chatId, "📺 نتایج جستجوی سریال:\n\nسریال موردنظر را انتخاب کنید:", keyboard);
 }
 
 /* =========================
@@ -1296,7 +1083,7 @@ async function recommendCinema(
 ) {
 
   const movies =
-    await getMovies();
+    await getMovies({ origin: 'foreign' });
 
   const recommended =
     movies.filter(movie =>
@@ -1376,7 +1163,7 @@ async function recommendSeries(
 ) {
 
   const allSeries =
-  await getSeries();
+  await getSeries({ origin: 'foreign' });
 
 const recommended =
   allSeries.filter(item =>
@@ -1592,10 +1379,7 @@ if (message.from) {
     state.mode === "search_movie"
   ) {
 
-    await searchMovies(
-      chatId,
-      text
-    );
+    await searchMovies(chatId, text, state.origin);
 
     return;
   }
@@ -1605,10 +1389,7 @@ if (message.from) {
   state.mode === "search_series"
 ) {
 
-  await searchSeries(
-    chatId,
-    text
-  );
+  await searchSeries(chatId, text, state.origin);
 
   return;
 }
@@ -3321,64 +3102,42 @@ if (data.startsWith("token_package_")) {
   ========================= */
 
   if (data === "search_movie") {
-
-    userStates.set(
-
-      chatId,
-
-      {
-        mode: "search_movie"
-      }
-
-    );
-
-
-    await sendTelegramMessage(
-
-      chatId,
-
-      "🔍 نام فیلم موردنظرتان را وارد کنید:",
-
+    await sendTelegramMessage(chatId, "محدوده جستجوی فیلم را انتخاب کنید:", [
+      [{ text: "همه کشورها", callback_data: "search_movie_all" }],
       [
-        getHomeButton()
-      ]
-
-    );
-
+        { text: "🇮🇷 ایرانی", callback_data: "search_movie_iranian" },
+        { text: "🌍 خارجی", callback_data: "search_movie_foreign" }
+      ],
+      getHomeButton()
+    ]);
     return;
   }
 
+  if (["search_movie_all", "search_movie_iranian", "search_movie_foreign"].includes(data)) {
+    const origin = data.endsWith("_iranian") ? "iranian" : data.endsWith("_foreign") ? "foreign" : undefined;
+    userStates.set(chatId, { mode: "search_movie", origin });
+    await sendTelegramMessage(chatId, "🔍 نام فیلم موردنظرتان را وارد کنید:", [getHomeButton()]);
+    return;
+  }
 
-  /* =========================
-     جستجوی سریال
-  ========================= */
-
-if (data === "search_series") {
-
-  userStates.set(
-
-    chatId,
-
-    {
-      mode: "search_series"
-    }
-
-  );
-
-  await sendTelegramMessage(
-
-    chatId,
-
-    "📺 نام سریال موردنظرتان را وارد کنید:",
-
-    [
+  if (data === "search_series") {
+    await sendTelegramMessage(chatId, "محدوده جستجوی سریال را انتخاب کنید:", [
+      [{ text: "همه کشورها", callback_data: "search_series_all" }],
+      [
+        { text: "🇮🇷 ایرانی", callback_data: "search_series_iranian" },
+        { text: "🌍 خارجی", callback_data: "search_series_foreign" }
+      ],
       getHomeButton()
-    ]
+    ]);
+    return;
+  }
 
-  );
-
-  return;
-}
+  if (["search_series_all", "search_series_iranian", "search_series_foreign"].includes(data)) {
+    const origin = data.endsWith("_iranian") ? "iranian" : data.endsWith("_foreign") ? "foreign" : undefined;
+    userStates.set(chatId, { mode: "search_series", origin });
+    await sendTelegramMessage(chatId, "📺 نام سریال موردنظرتان را وارد کنید:", [getHomeButton()]);
+    return;
+  }
 
 
   /* =========================
