@@ -2421,6 +2421,24 @@ async function rejectPayment(chatId, rowNumber) {
       throw new Error("Invalid payment rejection data.");
     }
 
+    const transactionResponse = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: "تراکنش توکن"
+    });
+    const transactionValues = transactionResponse.data.values || [];
+    const legacyTransaction = transactionValues.slice(1).some((transaction) =>
+      String(transaction[2] || "").trim() === "خرید توکن" &&
+      String(transaction[7] || "").trim() === String(rowNumber)
+    );
+    if (legacyTransaction) {
+      await sendTelegramMessage(
+        chatId,
+        "⚠️ برای این درخواست قبلاً تراکنش ثبت شده است. رد یا تأیید مجدد متوقف شد و تطبیق مالی نیازمند بررسی دستی است.",
+        [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
+      );
+      return;
+    }
+
     const claim = await paymentApprovalStore.claim({ rowNumber, telegramId, tokenAmount });
     if (claim.status !== "claimed") {
       await sendTelegramMessage(
