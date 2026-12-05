@@ -7,6 +7,7 @@ const { createCatalogApi } = require('./catalog-api');
 const { createCatalogAdminApi } = require('./catalog-admin-api');
 const { createCatalogAdminContentReader } = require('./catalog-admin-content-reader');
 const { createInMemoryRateLimiter } = require('./catalog-rate-limit');
+const { createInMemoryResponseCache } = require('./catalog-response-cache');
 const { assertCatalogMetadataProvider } = require('./catalog-metadata-provider');
 const {
   assertVersionedWritableCatalogMetadataProvider,
@@ -132,6 +133,11 @@ function createCatalogHttpService({
     maxRequests: 120,
   });
 
+  const publicResponseCache = createInMemoryResponseCache({
+    ttlMs: 30000,
+    maxEntries: 200,
+  });
+
   const adminWebRoot = path.resolve(__dirname, '..', 'admin-web');
   const sendAdminIndex = (req, res) => {
     res.set('X-Content-Type-Options', 'nosniff');
@@ -223,12 +229,22 @@ function createCatalogHttpService({
   });
 
   // Apply separate per-client limits to public catalog reads and authenticated
-  // admin mutations. Render's trusted proxy hop supplies req.ip.
+  // admin mutations. Public GET responses are cached briefly and invalidated
+  // after successful admin writes.
   app.use((req, res, next) => {
     if (isUnderPath(req.path, PUBLIC_CATALOG_PATH)) {
-      return publicRateLimit(req, res, next);
+      return publicRateLimit(req, res, () =>
+        publicResponseCache(req, res, next)
+      );
     }
     if (isUnderPath(req.path, ADMIN_CATALOG_PATH)) {
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+        res.once('finish', () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            publicResponseCache.clear();
+          }
+        });
+      }
       return adminRateLimit(req, res, next);
     }
     return next();
