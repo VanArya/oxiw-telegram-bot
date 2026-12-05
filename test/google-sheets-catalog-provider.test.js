@@ -88,7 +88,7 @@ test('reads headers and rows for both approved sheets using dynamic values.get a
   });
   assert.deepEqual(calls.map(({ range }) => range), ["'سینمایی'", "'سریال'"]);
   assert.equal(calls.every((call) => call.spreadsheetId === spreadsheetIdFixture), true);
-  assert.deepEqual(Object.keys(provider), ['readSheet', 'updateCatalogRow', 'deleteCatalogRow', 'deleteSeriesWithEpisodes', 'updateSeriesEpisodeRow', 'deleteSeriesEpisodeRow', 'deleteSeriesSeasonRows', 'getSheetSchema', 'createCatalogRow', 'createSeriesEpisodeRow']);
+  assert.deepEqual(Object.keys(provider), ['readSheet', 'readValues', 'updateValues', 'appendValues', 'updateCatalogRow', 'deleteCatalogRow', 'deleteSeriesWithEpisodes', 'updateSeriesEpisodeRow', 'deleteSeriesEpisodeRow', 'deleteSeriesSeasonRows', 'getSheetSchema', 'createCatalogRow', 'createSeriesEpisodeRow']);
 });
 
 test('normalizes whitespace and Unicode in live sheet header labels', async () => {
@@ -569,4 +569,40 @@ test('provider rejects missing client or Spreadsheet ID at construction', () => 
     }),
     /Spreadsheet ID is required/,
   );
+});
+
+test('exposes guarded payment-sheet read, update, and append operations', async () => {
+  const calls = [];
+  const sheetsClient = {
+    spreadsheets: {
+      values: {
+        async get(args) {
+          calls.push({ kind: 'get', args });
+          return { data: { values: [['header'], ['value']] } };
+        },
+        async batchUpdate(args) {
+          calls.push({ kind: 'update', args });
+          return { data: {} };
+        },
+        async append(args) {
+          calls.push({ kind: 'append', args });
+          return { data: { updates: { updatedRange: 'کیف پول!A2:D2' } } };
+        },
+      },
+    },
+  };
+  const provider = createGoogleSheetsCatalogProvider({
+    sheetsClient,
+    spreadsheetId: spreadsheetIdFixture,
+  });
+
+  assert.deepEqual(await provider.readValues('درخواست پرداخت!A:K'), [['header'], ['value']]);
+  await provider.updateValues('کیف پول!C2:D2', [[7, 'now']]);
+  await provider.appendValues('تراکنش توکن!A:H', [['now', '123', 'خرید توکن', 7]]);
+
+  assert.deepEqual(calls.map((call) => call.kind), ['get', 'update', 'append']);
+  assert.equal(calls[1].args.requestBody.data[0].range, 'کیف پول!C2:D2');
+  assert.equal(calls[1].args.requestBody.valueInputOption, 'USER_ENTERED');
+  assert.equal(calls[2].args.range, 'تراکنش توکن!A:H');
+  await assert.rejects(provider.readValues('سینمایی!A:Z'), /Unsupported payment sheet range/);
 });

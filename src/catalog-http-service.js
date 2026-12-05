@@ -70,6 +70,7 @@ function createCatalogHttpService({
   logger,
   getAdminWebConfig,
   auditReader,
+  paymentService,
   directCategoryWritesEnabled = false,
 } = {}) {
   if (!provider || typeof provider.readSheet !== 'function') {
@@ -110,6 +111,7 @@ function createCatalogHttpService({
     writableProvider,
     contentReader: adminContentReader,
     auditReader,
+    paymentService,
     verifyAdminPrincipal,
     roleProvider,
     reportRoleResolutionFailure,

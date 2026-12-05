@@ -68,9 +68,10 @@
               <button class="nav-item" data-view="episodes" data-permission="catalog.admin.read" type="button"><span>04</span> قسمت‌های ثبت‌شده</button>
               <button class="nav-item" data-view="seasons" data-permission="catalog.admin.read" type="button"><span>05</span> مدیریت فصل‌ها</button>
               <button class="nav-item" data-view="categories" data-permission="catalog.categories.manage" type="button"><span>06</span> تنظیمات کاتالوگ</button>
-              <button class="nav-item" data-view="audit" type="button"><span>07</span> تاریخچه عملیات</button>
-              <button class="nav-item" data-view="account" type="button"><span>08</span> حساب و دسترسی</button>
-              <button id="managers-nav" class="nav-item" data-view="managers" type="button"><span>09</span> مدیریت مدیران</button>
+              <button class="nav-item" data-view="payments" data-permission="catalog.admin.read" type="button"><span>07</span> مدیریت پرداخت‌ها</button>
+              <button class="nav-item" data-view="audit" type="button"><span>08</span> تاریخچه عملیات</button>
+              <button class="nav-item" data-view="account" type="button"><span>09</span> حساب و دسترسی</button>
+              <button id="managers-nav" class="nav-item" data-view="managers" type="button"><span>10</span> مدیریت مدیران</button>
             </nav>
             <div class="sidebar-note"><span class="status-dot"></span><span>اتصال امن سمت سرور</span></div>
           </aside>
@@ -175,6 +176,18 @@
               <div class="two-column"><div class="panel table-panel"><div class="panel-heading"><h2>فهرست کشورها</h2><button class="button button-small button-secondary refresh-button" data-refresh="countries" type="button">تازه‌سازی</button></div><div id="country-list" class="record-list"></div></div><form id="country-form" class="panel editor-form" hidden><div class="panel-heading"><div><p class="eyebrow">کشور</p><h2 id="country-form-title">کشور جدید</h2></div><button class="icon-button" type="button" data-close-form="country" aria-label="بستن">×</button></div><label>شناسهٔ ISO<input id="country-id" required maxlength="2" pattern="[A-Z]{2}" dir="ltr"></label><label>عنوان فارسی<input id="country-label" required maxlength="160"></label><label>ترتیب نمایش<input id="country-sort" type="number" step="1" value="0"></label><label class="check-label"><input id="country-enabled" type="checkbox" checked> فعال</label><div class="form-actions"><button class="button button-primary" type="submit">ذخیره</button><button class="button button-secondary" type="button" data-close-form="country">انصراف</button></div></form></div></div>
               <div id="settings-genres" class="settings-pane" hidden><div class="page-heading"><div><p class="eyebrow">taxonomy</p><h1>ژانرها</h1><p class="muted">شناسهٔ ژانر مطابق الگوی محدود backend اعتبارسنجی می‌شود.</p></div><button class="button button-primary taxonomy-new" data-type="genre" type="button">ژانر جدید</button></div>
               <div class="two-column"><div class="panel table-panel"><div class="panel-heading"><h2>فهرست ژانرها</h2><button class="button button-small button-secondary refresh-button" data-refresh="genres" type="button">تازه‌سازی</button></div><div id="genre-list" class="record-list"></div></div><form id="genre-form" class="panel editor-form" hidden><div class="panel-heading"><div><p class="eyebrow">ژانر</p><h2 id="genre-form-title">ژانر جدید</h2></div><button class="icon-button" type="button" data-close-form="genre" aria-label="بستن">×</button></div><label>شناسه<input id="genre-id" required maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._-]*" dir="ltr"></label><label>عنوان فارسی<input id="genre-label" required maxlength="160"></label><label>ترتیب نمایش<input id="genre-sort" type="number" step="1" value="0"></label><label class="check-label"><input id="genre-enabled" type="checkbox" checked> فعال</label><div class="form-actions"><button class="button button-primary" type="submit">ذخیره</button><button class="button button-secondary" type="button" data-close-form="genre">انصراف</button></div></form></div></div>
+            </section>
+
+            <section id="view-payments" class="view">
+              <div class="page-heading"><div><p class="eyebrow">مدیریت مالی · دسترسی مالک</p><h1>درخواست‌های پرداخت</h1><p class="muted">مشاهده رسید، بررسی درخواست، تأیید یا رد و تطبیق تراکنش‌ها. عملیات تأیید فقط پس از قفل امن کیف پول انجام می‌شود.</p></div><button id="payment-refresh" class="button button-secondary" type="button">به‌روزرسانی</button></div>
+              <div class="panel toolbar">
+                <label><span>وضعیت درخواست</span><select id="payment-status"><option value="pending">در انتظار بررسی</option><option value="all">همه درخواست‌ها</option><option value="تأیید شده">تأییدشده</option><option value="رد شده">ردشده</option></select></label>
+              </div>
+              <div id="payment-report" class="stats-grid" aria-live="polite"></div>
+              <div class="panel table-panel">
+                <div class="panel-heading"><h2>فهرست درخواست‌ها</h2><span class="muted">رسیدها با شناسهٔ فایل نمایش داده می‌شوند؛ هیچ توکن رباتی به مرورگر ارسال نمی‌شود.</span></div>
+                <div class="table-wrap"><table><thead><tr><th>ردیف</th><th>تاریخ</th><th>کاربر</th><th>بسته</th><th>مبلغ</th><th>توکن</th><th>رسید</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="payment-rows"></tbody></table></div>
+              </div>
             </section>
 
             <section id="view-audit" class="view">

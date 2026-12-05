@@ -7,6 +7,8 @@ const { createFirestoreCatalogMetadataProvider } = require('./firestore-catalog-
 const { createFirestoreWritableCatalogMetadataProvider } = require('./firestore-writable-catalog-metadata-provider');
 const { createGoogleSheetsCatalogProvider } = require('./google-sheets-catalog-provider');
 const { assertCatalogAdminRoleProvider } = require('./catalog-admin-role-provider');
+const { createFirestorePaymentApprovalStore } = require('./payment-approval-store');
+const { createPaymentAdminService } = require('./payment-admin-service');
 
 const GOOGLE_SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const SPREADSHEET_ID_ENV = 'CATALOG_SPREADSHEET_ID';
@@ -97,9 +99,15 @@ async function createCatalogRuntime({
   let auditEventSink;
   let auditReader;
   let writableProvider;
+  let paymentService;
   try {
     assertCatalogAdminRoleProvider(roleProvider);
     provider = createGoogleSheetsCatalogProvider({ sheetsClient, spreadsheetId });
+    const paymentApprovalStore = createFirestorePaymentApprovalStore({ firestore, spreadsheetId });
+    paymentService = createPaymentAdminService({
+      sheetsProvider: provider,
+      approvalStore: paymentApprovalStore,
+    });
     metadataProvider = createFirestoreCatalogMetadataProvider({ firestore, collections });
     auditEventSink = createFirestoreCatalogAuditEventSink({
       firestore,
@@ -126,6 +134,7 @@ async function createCatalogRuntime({
       metadataProvider,
       writableProvider,
       auditReader,
+      paymentService,
       verifyAdminPrincipal,
       roleProvider,
       reportRoleResolutionFailure,
@@ -149,6 +158,7 @@ async function createCatalogRuntime({
     writableProvider,
     auditEventSink,
     auditReader,
+    paymentService,
     verifyAdminPrincipal,
     roleProvider,
     reportRoleResolutionFailure,

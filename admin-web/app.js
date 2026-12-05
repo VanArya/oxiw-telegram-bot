@@ -24,6 +24,7 @@ const elements = Object.fromEntries([
   'contentDialog', 'dialogMessage', 'metadataForm', 'metadataSave', 'metadataCountries',
   'metadataGenres', 'metadataCategories', 'toast', 'categoryList', 'categoryForm', 'countryList', 'genreList',
   'countrySeedPlanButton', 'countrySeedApplyButton', 'countrySeedPlanOutput',
+  'paymentRows', 'paymentStatus', 'paymentReport', 'paymentRefresh',
   'legacyCountryMigrationButton', 'legacyCountryMigrationOutput',
   'reconciliationButton', 'reconciliationOutput',
   'countryForm', 'genreForm', 'auditRows', 'auditPage', 'auditPrev', 'auditNext',
@@ -296,6 +297,7 @@ function selectView(view, kind) {
     countries: () => loadTaxonomy('country'),
     genres: () => loadTaxonomy('genre'),
     audit: loadAudit,
+    payments: loadPayments,
     managers: loadManagers,
   };
   if (loaders[view]) void loaders[view]();
@@ -2150,6 +2152,169 @@ function emptyRow(message) {
   return row;
 }
 
+function paymentNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number.toLocaleString('fa-IR') : '—';
+}
+
+function renderPaymentReport(report) {
+  elements.paymentReport.replaceChildren();
+  const cards = [
+    ['در انتظار بررسی', report?.pendingReviewCount],
+    ['درخواست‌های تأییدشده', report?.approvedCount],
+    ['مبلغ تأییدشده (تومان)', report?.approvedRevenue],
+    ['توکن شارژشده', report?.approvedTokens],
+    ['تراکنش‌های مغایر', report?.mismatchedTransactions?.length || 0],
+    ['تراکنش‌های بدون درخواست', report?.orphanLedgerTransactions?.length || 0],
+  ];
+  cards.forEach(([label, value], index) => {
+    const card = document.createElement('article');
+    card.className = `stat-card stat-${index % 4}`;
+    const number = document.createElement('strong');
+    number.textContent = paymentNumber(value);
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    card.append(number, caption);
+    elements.paymentReport.append(card);
+  });
+  const reconciliation = document.createElement('p');
+  reconciliation.className = report?.reconciliationClean ? 'notice notice-success' : 'notice notice-warning';
+  reconciliation.textContent = report?.reconciliationClean
+    ? 'تطبیق درخواست‌ها و تراکنش‌های مالی بدون مغایرت است.'
+    : 'هشدار: مغایرت مالی وجود دارد؛ پیش از تأیید درخواست‌های جدید، گزارش تطبیق بررسی شود.';
+  elements.paymentReport.append(reconciliation);
+}
+
+function renderPaymentRows(requests) {
+  elements.paymentRows.replaceChildren();
+  if (!requests.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 9;
+    cell.className = 'empty-message';
+    cell.textContent = 'درخواستی برای نمایش وجود ندارد.';
+    row.append(cell);
+    elements.paymentRows.append(row);
+    return;
+  }
+
+  requests.forEach((request) => {
+    const row = document.createElement('tr');
+    const values = [
+      paymentNumber(request.rowNumber),
+      String(request.requestedAt || '—'),
+      `${request.name || 'بدون نام'} · ${request.telegramId || '—'}`,
+      String(request.packageName || '—'),
+      paymentNumber(request.amount),
+      paymentNumber(request.tokenAmount),
+    ];
+    values.forEach((value) => {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      row.append(cell);
+    });
+
+    const receiptCell = document.createElement('td');
+    if (request.receiptFileId) {
+      const receipt = document.createElement('code');
+      receipt.className = 'mono';
+      receipt.textContent = request.receiptFileId.length > 18
+        ? request.receiptFileId.slice(0, 18) + '…'
+        : request.receiptFileId;
+      receipt.title = request.receiptFileId;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'button button-small button-secondary';
+      copy.textContent = 'کپی شناسه';
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(request.receiptFileId);
+          showToast('شناسهٔ رسید کپی شد.', 'success');
+        } catch {
+          showToast('کپی شناسهٔ رسید در این مرورگر پشتیبانی نمی‌شود.', 'error');
+        }
+      });
+      receiptCell.append(receipt, copy);
+    } else {
+      receiptCell.textContent = 'ثبت نشده';
+    }
+    row.append(receiptCell);
+
+    const statusCell = document.createElement('td');
+    const status = document.createElement('span');
+    status.className = 'badge';
+    status.textContent = request.status || 'نامشخص';
+    statusCell.append(status);
+    row.append(statusCell);
+
+    const actions = document.createElement('td');
+    if (request.status === 'در انتظار بررسی') {
+      const approve = document.createElement('button');
+      approve.type = 'button';
+      approve.className = 'button button-small button-primary';
+      approve.textContent = 'تأیید';
+      approve.addEventListener('click', () => void approvePayment(request));
+      const reject = document.createElement('button');
+      reject.type = 'button';
+      reject.className = 'button button-small button-danger';
+      reject.textContent = 'رد';
+      reject.addEventListener('click', () => void rejectPayment(request));
+      actions.append(approve, reject);
+    } else {
+      actions.textContent = String(request.reviewedAt || request.notes || '—');
+    }
+    row.append(actions);
+    elements.paymentRows.append(row);
+  });
+}
+
+async function loadPayments() {
+  setBusy(elements.paymentRefresh, true);
+  try {
+    const status = encodeURIComponent(elements.paymentStatus.value || 'pending');
+    const [listResult, reportResult] = await Promise.all([
+      api(`${API_ROOT}/payments?status=${status}`),
+      api(`${API_ROOT}/payments/report`),
+    ]);
+    renderPaymentRows(listResult.body.data.requests || []);
+    renderPaymentReport(reportResult.body.data);
+    clearGlobalMessage();
+  } catch (error) {
+    if (error.status === 403) {
+      setGlobalMessage('مشاهده و مدیریت درخواست‌های مالی فقط برای مالک سامانه مجاز است.');
+    } else {
+      reportApiError(error, 'اطلاعات پرداخت‌ها بارگذاری نشد.');
+    }
+  } finally {
+    setBusy(elements.paymentRefresh, false);
+  }
+}
+
+async function approvePayment(request) {
+  const message = `درخواست ${request.rowNumber} برای ${request.name || request.telegramId} با مبلغ ${paymentNumber(request.amount)} تومان و ${paymentNumber(request.tokenAmount)} توکن تأیید شود؟`;
+  if (!window.confirm(message)) return;
+  try {
+    await api(`${API_ROOT}/payments/${request.rowNumber}/approve`, { method: 'POST' });
+    showToast('درخواست تأیید و کیف پول شارژ شد.', 'success');
+    await loadPayments();
+  } catch (error) {
+    if (error.status === 403) setGlobalMessage('فقط مالک سامانه می‌تواند پرداخت را تأیید کند.');
+    else reportApiError(error, 'تأیید پرداخت انجام نشد.');
+  }
+}
+
+async function rejectPayment(request) {
+  if (!window.confirm(`درخواست پرداخت ردیف ${request.rowNumber} رد شود؟`)) return;
+  try {
+    await api(`${API_ROOT}/payments/${request.rowNumber}/reject`, { method: 'POST' });
+    showToast('درخواست پرداخت رد شد.', 'success');
+    await loadPayments();
+  } catch (error) {
+    if (error.status === 403) setGlobalMessage('فقط مالک سامانه می‌تواند پرداخت را رد کند.');
+    else reportApiError(error, 'رد درخواست پرداخت انجام نشد.');
+  }
+}
+
 async function loadAudit() {
   try {
     const { body } = await api(`${API_ROOT}/audit?page=${auditPage}&pageSize=20`);
@@ -2299,6 +2464,7 @@ function wireUi() {
     else if (action === 'countries') void loadTaxonomy('country');
     else if (action === 'genres') void loadTaxonomy('genre');
     else if (action === 'audit') void loadAudit();
+    else if (action === 'payments') void loadPayments();
     else if (action === 'managers') void loadManagers();
   }));
   elements.managerNew.addEventListener('click', () => {
@@ -2307,6 +2473,8 @@ function wireUi() {
     elements.managerEmail.focus();
   });
   elements.managerRefresh.addEventListener('click', () => void loadManagers());
+  elements.paymentRefresh.addEventListener('click', () => void loadPayments());
+  elements.paymentStatus.addEventListener('change', () => void loadPayments());
   elements.managerCancel.addEventListener('click', () => { elements.managerForm.hidden = true; });
   $$('[data-manager-cancel]').forEach((button) => button.addEventListener('click', () => {
     elements.managerForm.hidden = true;

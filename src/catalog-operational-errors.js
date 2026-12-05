@@ -25,6 +25,10 @@ const VALID_STAGES = new Set([
   'category_validation',
   'taxonomy_validation',
   'request_handler',
+  'payment_sheet_read',
+  'payment_sheet_response_validation',
+  'payment_sheet_update',
+  'payment_sheet_append',
 ]);
 
 const MAPPING_SHEETS = new Set(['سینمایی', 'سریال']);

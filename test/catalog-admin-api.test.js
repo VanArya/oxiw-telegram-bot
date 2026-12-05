@@ -34,6 +34,7 @@ function createAdminApi(writableProvider, {
   targetResolver,
   resolveManagerEmail,
   directCategoryWritesEnabled,
+  paymentService,
 } = {}) {
   return createCatalogAdminApi({
     writableProvider,
@@ -46,6 +47,7 @@ function createAdminApi(writableProvider, {
     targetResolver,
     resolveManagerEmail,
     directCategoryWritesEnabled: directCategoryWritesEnabled === undefined ? true : directCategoryWritesEnabled,
+    paymentService,
   });
 }
 
@@ -1731,4 +1733,59 @@ test('admin API keeps the fixed producer-country taxonomy read-only', async () =
 
     assert.deepEqual(await store.listAllTaxonomyTerms('country'), [countryFixture]);
   });
+});
+
+test('exposes payment requests and actions only to the configured owner', async () => {
+  const calls = [];
+  const paymentService = {
+    async listRequests(options) {
+      calls.push({ kind: 'list', options });
+      return { requests: [{ rowNumber: 2, status: 'در انتظار بررسی' }] };
+    },
+    async getReport() {
+      calls.push({ kind: 'report' });
+      return { reconciliationClean: true };
+    },
+    async approve(input) {
+      calls.push({ kind: 'approve', input });
+      return { status: 'approved', rowNumber: input.rowNumber, newBalance: 5 };
+    },
+    async reject(input) {
+      calls.push({ kind: 'reject', input });
+      return { status: 'rejected', rowNumber: input.rowNumber };
+    },
+  };
+
+  const ownerApi = createAdminApi(createStore(), {
+    subjectId: 'owner-1',
+    authorizeOwner: (principal) => principal.subjectId === 'owner-1',
+    paymentService,
+  });
+
+  await withServer(ownerApi, async (baseUrl) => {
+    const list = await json(await fetch(`${baseUrl}${ADMIN_PATH}/payments?status=pending`));
+    assert.equal(list.status, 200);
+    assert.equal(list.body.data.requests.length, 1);
+
+    const report = await json(await fetch(`${baseUrl}${ADMIN_PATH}/payments/report`));
+    assert.equal(report.status, 200);
+    assert.equal(report.body.data.reconciliationClean, true);
+
+    const approve = await json(await fetch(`${baseUrl}${ADMIN_PATH}/payments/2/approve`, { method: 'POST' }));
+    assert.equal(approve.status, 200);
+    assert.equal(approve.body.data.newBalance, 5);
+  });
+
+  const deniedApi = createAdminApi(createStore(), {
+    subjectId: 'ordinary-admin',
+    authorizeOwner: () => false,
+    paymentService,
+  });
+  await withServer(deniedApi, async (baseUrl) => {
+    const denied = await json(await fetch(`${baseUrl}${ADMIN_PATH}/payments`));
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.error.code, 'OWNER_REQUIRED');
+  });
+
+  assert.ok(calls.some((call) => call.kind === 'approve' && call.input.adminUid === 'owner-1'));
 });
