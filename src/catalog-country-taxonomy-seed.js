@@ -109,6 +109,7 @@ function planCountryTaxonomySeed(existingTerms = [], existingCategories = []) {
     if (conflictingLabel || labelMatches.length > 1) {
       conflicts.push({
         entity: 'country', id: desired.id, labelFa: desired.labelFa,
+        conflictingTerms: labelMatches.map((term) => ({ id: term.id, labelFa: term.labelFa })),
         reason: 'LABEL_OWNED_BY_OTHER_ID',
       });
       continue;
