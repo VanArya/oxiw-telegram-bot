@@ -1,6 +1,10 @@
 const express = require("express");
 const fs = require("fs");
 const { google } = require("googleapis");
+const { Firestore } = require("@google-cloud/firestore");
+const { createFirestorePaymentApprovalStore } = require("./src/payment-approval-store");
+const { summarizePaymentSheets } = require("./src/payment-report");
+const { getPaymentDetails, formatCardNumber } = require("./src/payment-config");
 const { createTelegramCatalogClient } = require("./src/telegram-catalog-client");
 
 const catalogClient = createTelegramCatalogClient({
@@ -24,6 +28,13 @@ const TELEGRAM_BOT_TOKEN =
 
 const SPREADSHEET_ID =
   "17hDL6GiIKpEn3t6-qS99e2FTXnErrI9F-eDG5uOwthc";
+
+const paymentApprovalStore = createFirestorePaymentApprovalStore({
+  firestore: new Firestore(process.env.PAYMENT_FIRESTORE_PROJECT_ID
+    ? { projectId: process.env.PAYMENT_FIRESTORE_PROJECT_ID }
+    : {}),
+  spreadsheetId: SPREADSHEET_ID
+});
 
 const ADMIN_TELEGRAM_ID = "170870143";
 
@@ -1409,6 +1420,63 @@ if (message.from) {
    نمایش درخواست‌های پرداخت
 ========================= */
 
+async function showAdminFinanceReport(chatId) {
+  if (!isAdmin(chatId)) {
+    await sendTelegramMessage(chatId, "⛔️ شما دسترسی مدیریت ندارید.", [getHomeButton()]);
+    return;
+  }
+
+  try {
+    const sheets = await getGoogleSheets();
+    const [paymentResponse, transactionResponse] = await Promise.all([
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "درخواست پرداخت"
+      }),
+      sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: "تراکنش توکن"
+      })
+    ]);
+    const report = summarizePaymentSheets(
+      paymentResponse.data.values || [],
+      transactionResponse.data.values || []
+    );
+    const reconciliation = report.reconciliationClean
+      ? "✅ دفتر تراکنش با درخواست‌های تأییدشده تطبیق دارد."
+      : "⚠️ مغایرت در دفتر تراکنش وجود دارد؛ قبل از بستن حساب بررسی شود.";
+
+    const text =
+      "📊 گزارش مالی OXIW\n\n" +
+      `📋 کل درخواست‌ها: ${report.totalRequests}\n` +
+      `⏳ در انتظار رسید: ${report.pendingReceiptCount}\n` +
+      `🕐 در انتظار بررسی: ${report.pendingReviewCount}\n` +
+      `✅ تأییدشده: ${report.approvedCount}\n` +
+      `❌ ردشده: ${report.rejectedCount}\n\n` +
+      `💰 مجموع مبالغ تأییدشده: ${report.approvedRevenue.toLocaleString("en-US")} تومان\n` +
+      `🎟 توکن تأییدشده: ${report.approvedTokens.toLocaleString("en-US")}\n` +
+      `🧾 تعداد تراکنش خرید: ${report.transactionCount}\n` +
+      `🎟 توکن ثبت‌شده در دفتر: ${report.transactionTokens.toLocaleString("en-US")}\n\n` +
+      reconciliation + "\n" +
+      `درخواست بدون تراکنش: ${report.missingLedgerRequests.length}\n` +
+      `ارجاع تکراری: ${report.duplicateTransactionRefs.length}\n` +
+      `تراکنش بدون درخواست تأییدشده: ${report.orphanLedgerTransactions.length}`;
+
+    await sendTelegramMessage(chatId, text, [
+      [{ text: "🔄 بروزرسانی گزارش", callback_data: "admin_finance_report" }],
+      [{ text: "💳 درخواست‌های پرداخت", callback_data: "admin_payments" }],
+      [{ text: "🔙 پنل مدیریت", callback_data: "admin_panel" }],
+      getHomeButton()
+    ]);
+  } catch (error) {
+    logSafeError(console, "Admin finance report error", error);
+    await sendTelegramMessage(chatId, "❌ دریافت گزارش مالی ممکن نشد.", [
+      [{ text: "🔙 پنل مدیریت", callback_data: "admin_panel" }],
+      getHomeButton()
+    ]);
+  }
+}
+
 async function showAdminPayments(chatId) {
 
   if (!isAdmin(chatId)) {
@@ -1783,6 +1851,9 @@ async function approvePayment(chatId, rowNumber) {
     return;
   }
 
+  let approvalClaimed = false;
+  let financialWriteStarted = false;
+
   const lockKey = String(rowNumber);
 
   if (paymentApprovalLocks.has(lockKey)) {
@@ -1897,6 +1968,43 @@ async function approvePayment(chatId, rowNumber) {
         "Invalid payment request data."
       );
     }
+
+    // Legacy approvals may have updated the wallet and written a transaction
+    // before failing to update the request status. Never credit those again.
+    const transactionResponse = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: "تراکنش توکن"
+    });
+    const transactionValues = transactionResponse.data.values || [];
+    const legacyTransaction = transactionValues.slice(1).some((transaction) =>
+      String(transaction[2] || "").trim() === "خرید توکن" &&
+      String(transaction[7] || "").trim() === String(rowNumber)
+    );
+    if (legacyTransaction) {
+      await sendTelegramMessage(
+        chatId,
+        "⚠️ برای این درخواست قبلاً تراکنش ثبت شده است. برای جلوگیری از شارژ تکراری، عملیات متوقف شد و تطبیق کیف پول نیازمند بررسی است.",
+        [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
+      );
+      return;
+    }
+
+    const claim = await paymentApprovalStore.claim({ rowNumber, telegramId, tokenAmount });
+    if (claim.status !== "claimed") {
+      const messages = {
+        completed: "✅ این درخواست قبلاً با موفقیت پردازش شده است.",
+        processing: "⏳ این درخواست هم‌اکنون در حال پردازش است.",
+        wallet_busy: "⏳ درخواست دیگری برای کیف پول این کاربر در حال پردازش است.",
+        needs_review: "⚠️ وضعیت یک تلاش قبلی مبهم است. برای جلوگیری از شارژ تکراری، این درخواست به بررسی دستی نیاز دارد."
+      };
+      await sendTelegramMessage(
+        chatId,
+        messages[claim.status] || "⚠️ امکان پردازش امن این درخواست وجود ندارد.",
+        [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
+      );
+      return;
+    }
+    approvalClaimed = true;
 
     /*
       دریافت کیف پول کاربر
@@ -2028,6 +2136,22 @@ async function approvePayment(chatId, rowNumber) {
     const newBalance =
       oldBalance + tokenAmount;
 
+    await paymentApprovalStore.markPhase({
+      rowNumber,
+      phase: "prepared",
+      oldBalance,
+      newBalance,
+      walletRow
+    });
+    await paymentApprovalStore.markPhase({
+      rowNumber,
+      phase: "wallet_update_started",
+      oldBalance,
+      newBalance,
+      walletRow
+    });
+    financialWriteStarted = true;
+
     /*
       افزایش موجودی کیف پول
     */
@@ -2050,6 +2174,14 @@ async function approvePayment(chatId, rowNumber) {
         ]]
       }
 
+    });
+
+    await paymentApprovalStore.markPhase({
+      rowNumber,
+      phase: "wallet_updated",
+      oldBalance,
+      newBalance,
+      walletRow
     });
 
     /*
@@ -2085,6 +2217,14 @@ async function approvePayment(chatId, rowNumber) {
 
     });
 
+    await paymentApprovalStore.markPhase({
+      rowNumber,
+      phase: "transaction_logged",
+      oldBalance,
+      newBalance,
+      walletRow
+    });
+
     /*
       تغییر وضعیت درخواست پرداخت
     */
@@ -2111,6 +2251,9 @@ async function approvePayment(chatId, rowNumber) {
       }
 
     });
+
+    await paymentApprovalStore.complete({ rowNumber, newBalance });
+    approvalClaimed = false;
 
     /*
       اطلاع به مدیر
@@ -2165,6 +2308,26 @@ async function approvePayment(chatId, rowNumber) {
     );
 
   } catch (error) {
+
+    if (approvalClaimed) {
+      try {
+        if (financialWriteStarted) {
+          await paymentApprovalStore.markNeedsReview({
+            rowNumber,
+            phase: "approval_failed_after_write",
+            reasonCode: error && error.code
+          });
+        } else {
+          await paymentApprovalStore.markRetryable({
+            rowNumber,
+            phase: "approval_failed_before_write",
+            reasonCode: error && error.code
+          });
+        }
+      } catch (storeError) {
+        logSafeError(console, "Payment idempotency state update error", storeError);
+      }
+    }
 
     logSafeError(console, "Approve payment error", error);
 
@@ -2537,6 +2700,12 @@ async function processCallback(
             callback_data: "admin_payments"
           }
         ],
+        [
+          {
+            text: "📊 گزارش مالی",
+            callback_data: "admin_finance_report"
+          }
+        ],
         getHomeButton()
       ]
     );
@@ -2547,6 +2716,13 @@ async function processCallback(
   /* =========================
      درخواست‌های پرداخت مدیریت
   ========================= */
+
+  if (data === "admin_finance_report") {
+
+    await showAdminFinanceReport(chatId);
+
+    return;
+  }
 
   if (data === "admin_payments") {
 
@@ -2884,6 +3060,16 @@ if (data.startsWith("token_package_")) {
   const packageName =
     `${tokenAmount} توکن`;
 
+  const paymentDetails = getPaymentDetails();
+  if (!paymentDetails) {
+    await sendTelegramMessage(
+      chatId,
+      "⚠️ اطلاعات حساب مقصد هنوز در تنظیمات امن ربات ثبت نشده است. درخواست پرداخت ایجاد نشد.",
+      [getHomeButton()]
+    );
+    return;
+  }
+
   try {
 
     const sheets =
@@ -3051,7 +3237,8 @@ if (data.startsWith("token_package_")) {
       "سپس تصویر رسید پرداخت را ارسال کنید.\n\n" +
 
       "💳 شماره کارت:\n" +
-      "شماره کارت شما",
+      formatCardNumber(paymentDetails.cardNumber) + "\n" +
+      "👤 به نام: " + paymentDetails.accountHolder,
 
       [
 
