@@ -222,6 +222,7 @@ function createCatalogAdminApi({
   targetResolver,
   resolveManagerEmail,
   directCategoryWritesEnabled = false,
+  paymentService,
 } = {}) {
   const provider = assertVersionedWritableCatalogMetadataProvider(writableProvider);
   const app = express();
@@ -322,6 +323,26 @@ function createCatalogAdminApi({
         next();
       })
       .catch(() => sendError(res, 503, 'OWNER_AUTH_UNAVAILABLE', 'بررسی مالک در دسترس نیست.'));
+  }
+
+  function sendPaymentError(error, res) {
+    const responses = {
+      PAYMENT_INVALID_REQUEST: [400, 'INVALID_PAYMENT_REQUEST', 'اطلاعات درخواست پرداخت معتبر نیست.'],
+      PAYMENT_REQUEST_NOT_FOUND: [404, 'PAYMENT_NOT_FOUND', 'درخواست پرداخت پیدا نشد.'],
+      PAYMENT_ALREADY_DECIDED: [409, 'PAYMENT_ALREADY_DECIDED', 'این درخواست قبلاً تعیین تکلیف شده است.'],
+      PAYMENT_ALREADY_PROCESSED: [409, 'PAYMENT_ALREADY_PROCESSED', 'این درخواست قبلاً پردازش شده است.'],
+      PAYMENT_TRANSACTION_EXISTS: [409, 'PAYMENT_TRANSACTION_EXISTS', 'برای این درخواست قبلاً تراکنش ثبت شده است. بررسی دستی لازم است.'],
+      PAYMENT_BUSY: [409, 'PAYMENT_BUSY', 'عملیات دیگری روی کیف پول کاربر در حال انجام است.'],
+      PAYMENT_NEEDS_REVIEW: [409, 'PAYMENT_NEEDS_REVIEW', 'وضعیت تلاش قبلی مبهم است و نیازمند بررسی دستی است.'],
+      PAYMENT_WALLET_NOT_FOUND: [409, 'PAYMENT_WALLET_NOT_FOUND', 'کیف پول کاربر پیدا نشد.'],
+      PAYMENT_WALLET_INVALID: [409, 'PAYMENT_WALLET_INVALID', 'موجودی کیف پول معتبر نیست.'],
+    };
+    const response = responses[error?.code];
+    if (response) return sendError(res, response[0], response[1], response[2]);
+    if (error?.name === 'CatalogDependencyError') {
+      return sendError(res, 503, 'PAYMENT_DATA_UNAVAILABLE', 'دسترسی به داده‌های مالی در دسترس نیست.');
+    }
+    return sendError(res, 500, 'PAYMENT_OPERATION_FAILED', 'عملیات مالی انجام نشد.');
   }
 
   async function readManagerAssignment(subjectId) {
@@ -1355,6 +1376,72 @@ function createCatalogAdminApi({
         return sendError(res, 404, 'PARENT_SERIES_NOT_FOUND', 'سریال مادر با این کد در شیت پیدا نشد.');
       }
       throw error;
+    }
+  }));
+
+  app.get(`${BASE_PATH}/payments`, requireOwner, asyncRoute(async (req, res) => {
+    if (!paymentService) {
+      return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت پرداخت پیکربندی نشده است.');
+    }
+    const status = String(req.query.status || 'pending');
+    if (!['pending', 'all', 'تأیید شده', 'رد شده'].includes(status)) {
+      return sendError(res, 400, 'INVALID_PAYMENT_FILTER', 'فیلتر وضعیت پرداخت معتبر نیست.');
+    }
+    try {
+      const data = await paymentService.listRequests({ status });
+      return res.json({ data });
+    } catch (error) {
+      return sendPaymentError(error, res);
+    }
+  }));
+
+  app.get(`${BASE_PATH}/payments/report`, requireOwner, asyncRoute(async (req, res) => {
+    if (!paymentService) {
+      return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت پرداخت پیکربندی نشده است.');
+    }
+    try {
+      const data = await paymentService.getReport();
+      return res.json({ data });
+    } catch (error) {
+      return sendPaymentError(error, res);
+    }
+  }));
+
+  app.post(`${BASE_PATH}/payments/:rowNumber/approve`, parseJson, requireOwner, asyncRoute(async (req, res) => {
+    if (!paymentService) {
+      return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت پرداخت پیکربندی نشده است.');
+    }
+    const rowNumber = Number(req.params.rowNumber);
+    if (!Number.isSafeInteger(rowNumber) || rowNumber < 2) {
+      return sendError(res, 400, 'INVALID_PAYMENT_REQUEST', 'شمارهٔ ردیف درخواست معتبر نیست.');
+    }
+    try {
+      const data = await paymentService.approve({
+        rowNumber,
+        adminUid: res.locals.catalogAdminPrincipal.subjectId,
+      });
+      return res.json({ data });
+    } catch (error) {
+      return sendPaymentError(error, res);
+    }
+  }));
+
+  app.post(`${BASE_PATH}/payments/:rowNumber/reject`, parseJson, requireOwner, asyncRoute(async (req, res) => {
+    if (!paymentService) {
+      return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت پرداخت پیکربندی نشده است.');
+    }
+    const rowNumber = Number(req.params.rowNumber);
+    if (!Number.isSafeInteger(rowNumber) || rowNumber < 2) {
+      return sendError(res, 400, 'INVALID_PAYMENT_REQUEST', 'شمارهٔ ردیف درخواست معتبر نیست.');
+    }
+    try {
+      const data = await paymentService.reject({
+        rowNumber,
+        adminUid: res.locals.catalogAdminPrincipal.subjectId,
+      });
+      return res.json({ data });
+    } catch (error) {
+      return sendPaymentError(error, res);
     }
   }));
 
