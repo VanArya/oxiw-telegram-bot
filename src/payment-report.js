@@ -74,7 +74,6 @@ function summarizePaymentSheets(paymentRows, transactionRows) {
     duplicateTransactionRefs.length === 0 &&
     orphanLedgerTransactions.length === 0 &&
     mismatchedTransactions.length === 0 &&
-    mismatchedTransactions.length === 0 &&
     approvedTokens === transactionTokens &&
     approved.length === purchaseTransactions.length;
 
