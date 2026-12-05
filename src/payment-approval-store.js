@@ -6,7 +6,8 @@ function createFirestorePaymentApprovalStore({
   firestore,
   spreadsheetId,
   clock = () => Date.now(),
-  leaseMs = 120000,
+  // Shared with the download bot's wallet lock; long enough for slow Sheets calls.
+  leaseMs = 600000,
   approvalsCollection = 'oxiw_payment_approvals',
   walletLocksCollection = 'oxiw_payment_wallet_locks',
 } = {}) {
