@@ -143,6 +143,12 @@ function createFirestorePaymentApprovalStore({
 
   return Object.freeze({
     claim,
+    async checkAccess() {
+      await firestore.runTransaction(async (transaction) => {
+        await transaction.get(approvals.doc('__health_check__'));
+      });
+      return true;
+    },
     async markPhase({ rowNumber, phase, oldBalance, newBalance, walletRow, transactionRow }) {
       if (typeof phase !== 'string' || !/^[a-z0-9_]{1,60}$/i.test(phase)) {
         throw new TypeError('Invalid payment approval phase.');
