@@ -58,15 +58,6 @@ function summarizePaymentSheets(paymentRows, transactionRows) {
       );
     })
     .map((transaction) => transaction.requestRow);
-  const mismatchedTransactions = purchaseTransactions
-    .filter((transaction) => {
-      const request = approvedByRow.get(transaction.requestRow);
-      return request && (
-        request.telegramId !== transaction.telegramId ||
-        request.tokenAmount !== transaction.tokenAmount
-      );
-    })
-    .map((transaction) => transaction.requestRow);
   const duplicateTransactionRefs = [...transactionCounts.entries()]
     .filter(([, count]) => count > 1)
     .map(([requestRow]) => Number(requestRow))
