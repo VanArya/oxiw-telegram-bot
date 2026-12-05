@@ -29,10 +29,17 @@ const TELEGRAM_BOT_TOKEN =
 const SPREADSHEET_ID =
   "17hDL6GiIKpEn3t6-qS99e2FTXnErrI9F-eDG5uOwthc";
 
+const GOOGLE_KEY_FILE =
+  process.env.GOOGLE_APPLICATION_CREDENTIALS ||
+  "/etc/secrets/google-service-account.json";
+
 const paymentApprovalStore = createFirestorePaymentApprovalStore({
-  firestore: new Firestore(process.env.PAYMENT_FIRESTORE_PROJECT_ID
-    ? { projectId: process.env.PAYMENT_FIRESTORE_PROJECT_ID }
-    : {}),
+  firestore: new Firestore({
+    keyFilename: GOOGLE_KEY_FILE,
+    ...(process.env.PAYMENT_FIRESTORE_PROJECT_ID
+      ? { projectId: process.env.PAYMENT_FIRESTORE_PROJECT_ID }
+      : {})
+  }),
   spreadsheetId: SPREADSHEET_ID
 });
 
@@ -43,11 +50,6 @@ const DOWNLOAD_BOT_USERNAME = "OXIW_DOWNLOAD_bot";
 function isAdmin(chatId) {
   return String(chatId) === ADMIN_TELEGRAM_ID;
 }
-
-const GOOGLE_KEY_FILE =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS ||
-  "/etc/secrets/google-service-account.json";
-
 
 /* =========================
    وضعیت کاربران
