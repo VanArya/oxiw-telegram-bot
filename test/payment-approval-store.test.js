@@ -77,3 +77,16 @@ test('requires a valid spreadsheet identity and positive token amount', async ()
   await assert.rejects(store.claim({ rowNumber: 1, telegramId: 'user-1', tokenAmount: 10 }), /Invalid payment approval/);
   await assert.rejects(store.claim({ rowNumber: 12, telegramId: 'user-1', tokenAmount: 0 }), /Invalid payment approval/);
 });
+
+test('serializes a rejection decision against any later approval of the same request', async () => {
+  const firestore = new FakeFirestore();
+  const store = createFirestorePaymentApprovalStore({
+    firestore, spreadsheetId: 'sheet-1', clock: () => 40000,
+  });
+  const input = { rowNumber: 14, telegramId: 'user-2', tokenAmount: 5 };
+  assert.equal((await store.claim(input)).status, 'claimed');
+  await store.completeDecision({ rowNumber: 14, decision: 'rejected' });
+  const retry = await store.claim(input);
+  assert.equal(retry.status, 'completed');
+  assert.equal(retry.decision, 'rejected');
+});
