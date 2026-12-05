@@ -104,3 +104,15 @@ test('keeps the shared wallet lock active for ten minutes by default', async () 
   now += 480000;
   assert.equal((await store.claim(input)).status, 'needs_review');
 });
+
+test('provides a read-only Firestore readiness probe', async () => {
+  const firestore = new FakeFirestore();
+  const store = createFirestorePaymentApprovalStore({
+    firestore, spreadsheetId: 'sheet-1',
+  });
+  assert.equal(await store.checkAccess(), true);
+  assert.equal(
+    [...firestore.documents.keys()].some((key) => key.startsWith('oxiw_payment_approvals/')),
+    false
+  );
+});
