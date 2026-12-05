@@ -87,7 +87,16 @@ async function createLegacyCountryMigrationPlan(provider) {
   for (const category of categories) {
     if (!category || category.filters === undefined) continue;
     const replaced = replaceCountryFilter(category.filters);
-    if (replaced.changed) categoryUpdates.push({ id: category.id, value: { ...category, filters: replaced.value } });
+    if (replaced.changed) {
+      const current = await provider.getCategoryWithVersion(category.id);
+      if (!current) throw new Error('Category changed while preparing migration plan.');
+      categoryUpdates.push({
+        id: category.id,
+        version: current.version,
+        previous: current.value,
+        value: { ...category, filters: replaced.value },
+      });
+    }
   }
 
   const plan = {
@@ -150,7 +159,10 @@ async function applyLegacyCountryMigration({ provider, actorId, expectedPlanHash
   const updatedCategories = [];
   for (const update of plan.categoryUpdates) {
     const current = await provider.getCategoryWithVersion(update.id);
-    if (!current) return { blocked: true, reason: 'MIGRATION_PLAN_STALE', plan, updatedContent, updatedCategories };
+    if (!current || current.version !== update.version ||
+        JSON.stringify(stable(current.value)) !== JSON.stringify(stable(update.previous))) {
+      return { blocked: true, reason: 'MIGRATION_PLAN_STALE', plan, updatedContent, updatedCategories };
+    }
     await provider.upsertCategory(update.id, update.value, {
       expectedVersion: current.version, actorId,
     });
