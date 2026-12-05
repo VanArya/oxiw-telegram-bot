@@ -2367,137 +2367,80 @@ async function approvePayment(chatId, rowNumber) {
 ========================= */
 
 async function rejectPayment(chatId, rowNumber) {
-
   if (!isAdmin(chatId)) {
-
-    await sendTelegramMessage(
-      chatId,
-      "⛔️ شما دسترسی مدیریت ندارید.",
-      [
-        getHomeButton()
-      ]
-    );
-
+    await sendTelegramMessage(chatId, "⛔️ شما دسترسی مدیریت ندارید.", [getHomeButton()]);
     return;
   }
 
   const lockKey = String(rowNumber);
-
   if (paymentRejectionLocks.has(lockKey)) {
-
-    await sendTelegramMessage(
-      chatId,
-      "⏳ این درخواست در حال پردازش است.",
-      [
-        [
-          {
-            text: "🔙 درخواست‌های پرداخت",
-            callback_data: "admin_payments"
-          }
-        ],
-        getHomeButton()
-      ]
-    );
-
+    await sendTelegramMessage(chatId, "⏳ این درخواست در حال پردازش است.", [
+      [{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }],
+      getHomeButton()
+    ]);
     return;
   }
 
   paymentRejectionLocks.add(lockKey);
+  let decisionClaimed = false;
+  let decisionWriteStarted = false;
 
   try {
-
-    const sheets =
-      await getGoogleSheets();
-
-    const response =
-      await sheets.spreadsheets.values.get({
-        spreadsheetId:
-          SPREADSHEET_ID,
-        range:
-          `درخواست پرداخت!A${rowNumber}:K${rowNumber}`
-      });
-
-    const rows =
-      response.data.values || [];
+    const sheets = await getGoogleSheets();
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `درخواست پرداخت!A${rowNumber}:K${rowNumber}`
+    });
+    const rows = response.data.values || [];
 
     if (!rows.length) {
-
-      await sendTelegramMessage(
-        chatId,
-        "❌ درخواست پرداخت پیدا نشد.",
-        [
-          [
-            {
-              text: "🔙 درخواست‌های پرداخت",
-              callback_data: "admin_payments"
-            }
-          ],
-          getHomeButton()
-        ]
-      );
-
+      await sendTelegramMessage(chatId, "❌ درخواست پرداخت پیدا نشد.", [
+        [{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }],
+        getHomeButton()
+      ]);
       return;
     }
 
     const row = rows[0];
-
-    const status =
-      String(row[6] || "").trim();
-
+    const status = String(row[6] || "").trim();
     if (status !== "در انتظار بررسی") {
-
       await sendTelegramMessage(
         chatId,
         "⚠️ این درخواست قبلاً تعیین تکلیف شده است.\n\n" +
         `وضعیت فعلی: ${status || "نامشخص"}`,
-        [
-          [
-            {
-              text: "🔙 درخواست‌های پرداخت",
-              callback_data: "admin_payments"
-            }
-          ],
-          getHomeButton()
-        ]
+        [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
       );
-
       return;
     }
 
-    const telegramId =
-      String(row[1] || "").trim();
-
-    const name =
-      row[2] || "بدون نام";
-
-    const packageName =
-      row[3] || "";
-
-    const tokenAmount =
-      Number(row[5] || 0);
-
-    if (!telegramId) {
-
-      throw new Error(
-        "Invalid Telegram ID."
-      );
+    const telegramId = String(row[1] || "").trim();
+    const name = row[2] || "بدون نام";
+    const packageName = row[3] || "";
+    const tokenAmount = Number(row[5] || 0);
+    if (!telegramId || !Number.isSafeInteger(tokenAmount) || tokenAmount <= 0) {
+      throw new Error("Invalid payment rejection data.");
     }
 
-    /*
-      تغییر وضعیت درخواست به رد شده
-    */
+    const claim = await paymentApprovalStore.claim({ rowNumber, telegramId, tokenAmount });
+    if (claim.status !== "claimed") {
+      await sendTelegramMessage(
+        chatId,
+        claim.status === "needs_review"
+          ? "⚠️ وضعیت یک تلاش قبلی مبهم است و نیازمند بررسی دستی است."
+          : "⏳ این درخواست یا کیف پول کاربر در حال پردازش است یا قبلاً تعیین تکلیف شده است.",
+        [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
+      );
+      return;
+    }
+    decisionClaimed = true;
+
+    await paymentApprovalStore.markPhase({ rowNumber, phase: "rejection_started" });
+    decisionWriteStarted = true;
 
     await sheets.spreadsheets.values.update({
-
-      spreadsheetId:
-        SPREADSHEET_ID,
-
-      range:
-        `درخواست پرداخت!G${rowNumber}:K${rowNumber}`,
-
-      valueInputOption:
-        "USER_ENTERED",
-
+      spreadsheetId: SPREADSHEET_ID,
+      range: `درخواست پرداخت!G${rowNumber}:K${rowNumber}`,
+      valueInputOption: "USER_ENTERED",
       requestBody: {
         values: [[
           "رد شده",
@@ -2507,94 +2450,65 @@ async function rejectPayment(chatId, rowNumber) {
           "پرداخت توسط مدیر رد شد."
         ]]
       }
-
     });
 
-    /*
-      اطلاع به مدیر
-    */
+    await paymentApprovalStore.completeDecision({ rowNumber, decision: "rejected" });
+    decisionClaimed = false;
 
     await sendTelegramMessage(
       chatId,
-
       "❌ پرداخت رد شد.\n\n" +
-
       `👤 نام: ${name}\n` +
       `🆔 شماره تلگرام: ${telegramId}\n` +
       `🎟 بسته: ${packageName}\n` +
       `🔢 تعداد توکن: ${tokenAmount}`,
-
-      [
-        [
-          {
-            text: "🔙 درخواست‌های پرداخت",
-            callback_data: "admin_payments"
-          }
-        ],
-        getHomeButton()
-      ]
+      [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
     );
-
-    /*
-      اطلاع به کاربر
-    */
 
     await sendTelegramMessage(
       telegramId,
-
       "❌ درخواست پرداخت شما رد شد.\n\n" +
-
       `🎟 بسته: ${packageName}\n` +
       `🔢 تعداد توکن: ${tokenAmount}\n\n` +
-
       "در صورت تمایل می‌توانید دوباره درخواست افزایش موجودی ثبت کنید.",
-
       [
-        [
-          {
-            text: "💳 افزایش موجودی",
-            callback_data: "buy_tokens"
-          }
-        ],
-        [
-          {
-            text: "💰 کیف پول",
-            callback_data: "wallet"
-          }
-        ],
+        [{ text: "💳 افزایش موجودی", callback_data: "buy_tokens" }],
+        [{ text: "💰 کیف پول", callback_data: "wallet" }],
         getHomeButton()
       ]
     );
-
   } catch (error) {
+    if (decisionClaimed) {
+      try {
+        if (decisionWriteStarted) {
+          await paymentApprovalStore.markNeedsReview({
+            rowNumber,
+            phase: "rejection_failed_after_write",
+            reasonCode: error && error.code
+          });
+        } else {
+          await paymentApprovalStore.markRetryable({
+            rowNumber,
+            phase: "rejection_failed_before_write",
+            reasonCode: error && error.code
+          });
+        }
+      } catch (storeError) {
+        logSafeError(console, "Payment rejection idempotency state update error", storeError);
+      }
+    }
 
     logSafeError(console, "Reject payment error", error);
-
     await sendTelegramMessage(
       chatId,
-
-      "❌ در رد پرداخت مشکلی پیش آمد.\n\n" +
-      "وضعیت درخواست را در شیت بررسی کنید.",
-
-      [
-        [
-          {
-            text: "🔙 درخواست‌های پرداخت",
-            callback_data: "admin_payments"
-          }
-        ],
-        getHomeButton()
-      ]
+      decisionWriteStarted
+        ? "⚠️ هنگام رد پرداخت خطا رخ داد. وضعیت نهایی مبهم است و نیازمند بررسی دستی است."
+        : "❌ رد پرداخت پیش از تغییر وضعیت متوقف شد و قابل تلاش مجدد است.",
+      [[{ text: "🔙 درخواست‌های پرداخت", callback_data: "admin_payments" }], getHomeButton()]
     );
-
   } finally {
-
-    paymentRejectionLocks.delete(
-      lockKey
-    );
-
+    paymentRejectionLocks.delete(lockKey);
   }
-
 }
 
 /* =========================
