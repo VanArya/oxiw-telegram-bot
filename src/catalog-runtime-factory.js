@@ -99,11 +99,12 @@ async function createCatalogRuntime({
   let auditEventSink;
   let auditReader;
   let writableProvider;
+  let paymentService;
   try {
     assertCatalogAdminRoleProvider(roleProvider);
     provider = createGoogleSheetsCatalogProvider({ sheetsClient, spreadsheetId });
     const paymentApprovalStore = createFirestorePaymentApprovalStore({ firestore, spreadsheetId });
-    var paymentService = createPaymentAdminService({
+    paymentService = createPaymentAdminService({
       sheetsProvider: provider,
       approvalStore: paymentApprovalStore,
       ...(clock === undefined ? {} : { clock }),
