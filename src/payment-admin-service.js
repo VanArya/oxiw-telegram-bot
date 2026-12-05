@@ -112,7 +112,9 @@ function createPaymentAdminService({
 
   async function listRequests({ status = 'pending' } = {}) {
     const rows = await sheetsProvider.readValues(PAYMENT_SHEET);
-    const requests = (rows || []).slice(1).map((row, index) => requestRecord(row, index + 2));
+    const requests = (rows || []).slice(1)
+      .map((row, index) => requestRecord(row, index + 2))
+      .filter((request) => request.telegramId || request.status || request.receiptFileId);
     const filtered = status === 'all'
       ? requests
       : requests.filter((request) => request.status === (status === 'pending' ? PENDING_STATUS : status));
