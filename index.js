@@ -6,6 +6,7 @@ const { createFirestorePaymentApprovalStore } = require("./src/payment-approval-
 const { summarizePaymentSheets } = require("./src/payment-report");
 const { getPaymentDetails, formatCardNumber } = require("./src/payment-config");
 const { createTelegramCatalogClient } = require("./src/telegram-catalog-client");
+const { generateDownloadToken } = require("./src/download-token");
 
 const catalogClient = createTelegramCatalogClient({
   baseUrl: process.env.CATALOG_API_BASE_URL || "https://oxiw-catalog-core.onrender.com"
@@ -43,6 +44,35 @@ const paymentApprovalStore = createFirestorePaymentApprovalStore({
   spreadsheetId: SPREADSHEET_ID
 });
 
+app.get("/health/live", (req, res) => {
+  res.status(200).json({ status: "live" });
+});
+
+app.get("/health/ready", async (req, res) => {
+  const ready =
+    Boolean(TELEGRAM_BOT_TOKEN && TELEGRAM_WEBHOOK_SECRET) &&
+    fs.existsSync(GOOGLE_KEY_FILE);
+
+  if (!ready) {
+    return res.status(503).json({ status: "not_ready" });
+  }
+
+  try {
+    const [sheets] = await Promise.all([
+      getGoogleSheets(),
+      paymentApprovalStore.checkAccess()
+    ]);
+    await sheets.spreadsheets.get({
+      spreadsheetId: SPREADSHEET_ID,
+      fields: "spreadsheetId"
+    });
+    return res.status(200).json({ status: "ready" });
+  } catch (error) {
+    logSafeError(console, "Bot readiness check failed", error);
+    return res.status(503).json({ status: "not_ready" });
+  }
+});
+
 const ADMIN_TELEGRAM_ID = "170870143";
 
 const DOWNLOAD_BOT_USERNAME = "OXIW_DOWNLOAD_bot";
@@ -64,10 +94,7 @@ async function createDownloadToken(
   movie
 ) {
 
-  const token =
-    `${chatId}_${Date.now()}_${Math.random()
-      .toString(36)
-      .slice(2, 10)}`;
+  const token = generateDownloadToken();
 
   const movieCode =
     String(
