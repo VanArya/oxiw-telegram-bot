@@ -49,6 +49,15 @@ function summarizePaymentSheets(paymentRows, transactionRows) {
   const missingLedgerRequests = approved
     .filter((request) => !transactionCounts.has(String(request.rowNumber)))
     .map((request) => request.rowNumber);
+  const mismatchedTransactions = purchaseTransactions
+    .filter((transaction) => {
+      const request = approvedByRow.get(transaction.requestRow);
+      return request && (
+        request.telegramId !== transaction.telegramId ||
+        request.tokenAmount !== transaction.tokenAmount
+      );
+    })
+    .map((transaction) => transaction.requestRow);
   const duplicateTransactionRefs = [...transactionCounts.entries()]
     .filter(([, count]) => count > 1)
     .map(([requestRow]) => Number(requestRow))
@@ -64,6 +73,8 @@ function summarizePaymentSheets(paymentRows, transactionRows) {
   const reconciliationClean = missingLedgerRequests.length === 0 &&
     duplicateTransactionRefs.length === 0 &&
     orphanLedgerTransactions.length === 0 &&
+    mismatchedTransactions.length === 0 &&
+    mismatchedTransactions.length === 0 &&
     approvedTokens === transactionTokens &&
     approved.length === purchaseTransactions.length;
 
@@ -80,6 +91,7 @@ function summarizePaymentSheets(paymentRows, transactionRows) {
     missingLedgerRequests: Object.freeze(missingLedgerRequests),
     duplicateTransactionRefs: Object.freeze(duplicateTransactionRefs),
     orphanLedgerTransactions: Object.freeze(orphanLedgerTransactions),
+    mismatchedTransactions: Object.freeze(mismatchedTransactions),
     reconciliationClean,
   });
 }

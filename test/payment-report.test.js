@@ -49,3 +49,15 @@ test('flags missing, duplicate, and orphan transaction references', () => {
 test('rejects invalid sheet data containers', () => {
   assert.throws(() => summarizePaymentSheets({}, []), /must be arrays/);
 });
+
+test('flags transactions whose owner or token amount does not match the approved request', () => {
+  const report = summarizePaymentSheets([
+    ['time', 'telegram', 'name', 'package', 'amount', 'tokens', 'status'],
+    ['t1', '101', 'الف', '۵ توکن', '40000', '5', 'تأیید شده'],
+  ], [
+    ['time', 'telegram', 'type', 'tokens', 'old', 'new', 'package', 'request row'],
+    ['t1', '999', 'خرید توکن', '5', '0', '5', '۵ توکن', '2'],
+  ]);
+  assert.deepEqual(report.mismatchedTransactions, ['2']);
+  assert.equal(report.reconciliationClean, false);
+});
