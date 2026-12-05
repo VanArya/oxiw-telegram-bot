@@ -95,7 +95,6 @@ test('rejects invalid and not-yet-supported filters without running them', async
       ['year=1700', 'INVALID_FILTER'],
       ['kind=series&year=2020', 'INVALID_FILTER'],
       ['genreId=missing', 'INVALID_FILTER'],
-      ['q=title', 'FILTER_NOT_READY'],
       ['unknown=value', 'INVALID_FILTER'],
       ['kind=movie&kind=series', 'INVALID_FILTER'],
     ]) {
@@ -291,5 +290,36 @@ test('country taxonomy fallback exposes all seven approved producer countries wi
       'IR', 'US', 'KR', 'JP', 'IN', 'EG', 'ES',
     ]);
     assert.deepEqual(response.body.meta.availableTypes, ['country']);
+  });
+});
+
+test('searches public titles with Persian normalization and combines with shared filters', async () => {
+  await withApiServer(options(), async (baseUrl) => {
+    const result = await jsonResponse(
+      `${baseUrl}/api/v1/catalog/items?q=فيلم%20ايراني&kind=movie&countryId=IR`,
+    );
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(result.body.data.map((item) => item.id), ['movie:fixture-movie-ir']);
+    assert.deepEqual(result.body.meta.filtersApplied, {
+      q: 'فيلم ايراني',
+      kind: 'movie',
+      countryId: 'IR',
+    });
+  });
+});
+
+test('supports title search within a category and rejects empty or oversized queries', async () => {
+  await withApiServer(options(), async (baseUrl) => {
+    const category = await jsonResponse(
+      `${baseUrl}/api/v1/catalog/items?category=iranian-movies&q=ساختگی`,
+    );
+    assert.equal(category.response.status, 200);
+    assert.deepEqual(category.body.data.map((item) => item.id), ['movie:fixture-movie-ir']);
+
+    for (const query of ['q=', `q=${'x'.repeat(101)}`]) {
+      const invalid = await jsonResponse(`${baseUrl}/api/v1/catalog/items?${query}`);
+      assert.equal(invalid.response.status, 400);
+      assert.equal(invalid.body.error.code, 'INVALID_FILTER');
+    }
   });
 });
