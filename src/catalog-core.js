@@ -123,6 +123,34 @@ function filterCatalogItems(items, expression) {
   );
 }
 
+
+function normalizeSearchText(value) {
+  if (typeof value !== 'string') return '';
+  return value.normalize('NFKC')
+    .replace(/[يى]/gu, 'ی')
+    .replace(/[ك]/gu, 'ک')
+    .replace(/[\u064B-\u065F\u0670\u0640]/gu, '')
+    .replace(/[\u200c\u200d\u00a0]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .toLocaleLowerCase('fa');
+}
+
+// Search runs after the provider has projected only public catalog DTOs.
+// It is deliberately title-only; internal source codes and file identifiers
+// are not part of the public search surface.
+function searchCatalogItems(items, query) {
+  if (!Array.isArray(items)) throw new TypeError('Items must be an array.');
+  if (typeof query !== 'string' || query.trim() === '' || query.length > 100) {
+    throw new TypeError('Search query must contain between 1 and 100 characters.');
+  }
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) throw new TypeError('Search query is invalid.');
+  return items.filter((item) =>
+    item && typeof item.title === 'string' &&
+    normalizeSearchText(item.title).includes(normalizedQuery));
+}
+
 function isPubliclyVisible(item) {
   return Boolean(
     item &&
@@ -184,4 +212,6 @@ module.exports = {
   getCategoryItems,
   isPubliclyVisible,
   listCategories,
+  normalizeSearchText,
+  searchCatalogItems,
 };
