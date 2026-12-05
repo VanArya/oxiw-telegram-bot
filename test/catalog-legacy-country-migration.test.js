@@ -143,3 +143,15 @@ test('rejects a stale plan before any writes', async () => {
   assert.equal(result.reason, 'MIGRATION_PLAN_STALE');
   assert.deepEqual([...taxonomy.entries()], beforeTaxonomy);
 });
+
+test('blocks references when the legacy or canonical taxonomy term is unavailable', async () => {
+  const legacyFixture = fixture();
+  legacyFixture.taxonomy.get('KO').value.enabled = false;
+  const disabledLegacy = await createLegacyCountryMigrationPlan(legacyFixture.provider);
+  assert.equal(disabledLegacy.conflicts.some(({ reason }) => reason === 'LEGACY_TERM_DISABLED_WITH_REFERENCES'), true);
+
+  const missingFixture = fixture();
+  missingFixture.taxonomy.delete('KO');
+  const missingLegacy = await createLegacyCountryMigrationPlan(missingFixture.provider);
+  assert.equal(missingLegacy.conflicts.some(({ reason }) => reason === 'LEGACY_TERM_MISSING_WITH_REFERENCES'), true);
+});
