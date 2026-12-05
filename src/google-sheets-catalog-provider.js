@@ -34,6 +34,7 @@ function episodeParentCode(record, episodeField) {
 
 const { markCatalogProviderKind } = require('./catalog-provider-kind');
 const {
+  CatalogDependencyError,
   classifyCatalogDependencyError,
   createCatalogDataValidationError,
 } = require('./catalog-operational-errors');
@@ -138,7 +139,7 @@ function createGoogleSheetsCatalogProvider({ sheetsClient, spreadsheetId }) {
       }
       return values.map((row) => [...row]);
     } catch (error) {
-      if (error?.code === 'CATALOG_DATA_VALIDATION_ERROR') throw error;
+      if (error instanceof CatalogDependencyError) throw error;
       throw classifyCatalogDependencyError('sheets', 'payment_sheet_read', error, 'Unable to read payment sheet.');
     }
   };
