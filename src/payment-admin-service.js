@@ -68,6 +68,8 @@ function createPaymentAdminService({
   sheetsProvider,
   approvalStore,
   clock = () => new Date(),
+  telegramBotToken = '',
+  fetchImpl = globalThis.fetch,
 } = {}) {
   if (!sheetsProvider ||
       typeof sheetsProvider.readValues !== 'function' ||
@@ -128,6 +130,48 @@ function createPaymentAdminService({
       sheetsProvider.readValues(TRANSACTION_SHEET),
     ]);
     return summarizePaymentSheets(paymentRows, transactionRows);
+  }
+
+  async function getReceiptImage({ rowNumber } = {}) {
+    const { request } = await readRequest(rowNumber);
+    if (!request.receiptFileId) throw paymentError('PAYMENT_RECEIPT_NOT_FOUND');
+    if (!telegramBotToken || typeof fetchImpl !== 'function') {
+      throw paymentError('PAYMENT_RECEIPT_PROXY_NOT_CONFIGURED');
+    }
+
+    try {
+      const fileInfoResponse = await fetchImpl(
+        'https://api.telegram.org/bot' + telegramBotToken +
+        '/getFile?file_id=' + encodeURIComponent(request.receiptFileId),
+      );
+      if (!fileInfoResponse.ok) throw paymentError('PAYMENT_RECEIPT_UNAVAILABLE');
+      const fileInfo = await fileInfoResponse.json();
+      const filePath = fileInfo?.result?.file_path;
+      if (fileInfo?.ok !== true || typeof filePath !== 'string' || !filePath ||
+          filePath.startsWith('/') || filePath.includes('..')) {
+        throw paymentError('PAYMENT_RECEIPT_UNAVAILABLE');
+      }
+
+      const safePath = filePath.split('/').map((part) => encodeURIComponent(part)).join('/');
+      const fileResponse = await fetchImpl(
+        'https://api.telegram.org/file/bot' + telegramBotToken + '/' + safePath,
+      );
+      if (!fileResponse.ok) throw paymentError('PAYMENT_RECEIPT_UNAVAILABLE');
+
+      const contentType = String(fileResponse.headers?.get?.('content-type') || '').split(';')[0];
+      if (!contentType.startsWith('image/')) throw paymentError('PAYMENT_RECEIPT_UNAVAILABLE');
+      const contentLength = Number(fileResponse.headers?.get?.('content-length') || 0);
+      if (contentLength > 8 * 1024 * 1024) throw paymentError('PAYMENT_RECEIPT_TOO_LARGE');
+
+      const buffer = Buffer.from(await fileResponse.arrayBuffer());
+      if (!buffer.length || buffer.length > 8 * 1024 * 1024) {
+        throw paymentError('PAYMENT_RECEIPT_TOO_LARGE');
+      }
+      return Object.freeze({ buffer, contentType });
+    } catch (error) {
+      if (String(error?.code || '').startsWith('PAYMENT_RECEIPT_')) throw error;
+      throw paymentError('PAYMENT_RECEIPT_UNAVAILABLE');
+    }
   }
 
   async function approve({ rowNumber, adminUid } = {}) {
@@ -296,7 +340,7 @@ function createPaymentAdminService({
     }
   }
 
-  return Object.freeze({ listRequests, getReport, approve, reject });
+  return Object.freeze({ listRequests, getReport, getReceiptImage, approve, reject });
 }
 
 module.exports = {
