@@ -1407,7 +1407,7 @@ function createCatalogAdminApi({
     }
   }));
 
-  app.post(`${BASE_PATH}/payments/:rowNumber/approve`, parseJson, requireOwner, asyncRoute(async (req, res) => {
+  app.post(`${BASE_PATH}/payments/:rowNumber/approve`, requireOwner, asyncRoute(async (req, res) => {
     if (!paymentService) {
       return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت پرداخت پیکربندی نشده است.');
     }
@@ -1426,7 +1426,7 @@ function createCatalogAdminApi({
     }
   }));
 
-  app.post(`${BASE_PATH}/payments/:rowNumber/reject`, parseJson, requireOwner, asyncRoute(async (req, res) => {
+  app.post(`${BASE_PATH}/payments/:rowNumber/reject`, requireOwner, asyncRoute(async (req, res) => {
     if (!paymentService) {
       return sendError(res, 503, 'PAYMENT_SERVICE_UNAVAILABLE', 'مدیریت پرداخت پیکربندی نشده است.');
     }
