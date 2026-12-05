@@ -88,7 +88,7 @@ test('reads headers and rows for both approved sheets using dynamic values.get a
   });
   assert.deepEqual(calls.map(({ range }) => range), ["'سینمایی'", "'سریال'"]);
   assert.equal(calls.every((call) => call.spreadsheetId === spreadsheetIdFixture), true);
-  assert.deepEqual(Object.keys(provider), ['readSheet', 'updateCatalogRow', 'deleteCatalogRow', 'deleteSeriesWithEpisodes', 'updateSeriesEpisodeRow', 'deleteSeriesEpisodeRow', 'deleteSeriesSeasonRows', 'getSheetSchema', 'createCatalogRow', 'createSeriesEpisodeRow']);
+  assert.deepEqual(Object.keys(provider), ['readSheet', 'readValues', 'updateValues', 'appendValues', 'updateCatalogRow', 'deleteCatalogRow', 'deleteSeriesWithEpisodes', 'updateSeriesEpisodeRow', 'deleteSeriesEpisodeRow', 'deleteSeriesSeasonRows', 'getSheetSchema', 'createCatalogRow', 'createSeriesEpisodeRow']);
 });
 
 test('normalizes whitespace and Unicode in live sheet header labels', async () => {
