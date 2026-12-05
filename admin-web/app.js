@@ -1250,9 +1250,9 @@ async function deleteSelectedContentSource() {
   if (!selectedItem || !selectedSource || !hasPermission('catalog.metadata.write')) return;
   const item = selectedItem;
   const seriesWarning = item.kind === 'series'
-    ? '\\nتمام قسمت‌های ثبت‌شده برای این سریال نیز حذف خواهند شد.'
+    ? '\nتمام قسمت‌های ثبت‌شده برای این سریال نیز حذف خواهند شد.'
     : '';
-  if (!window.confirm(`عنوان «${item.title}» به‌طور کامل از شیت حذف شود؟${seriesWarning}\\nوضعیت و فرادادهٔ وابسته نیز حذف می‌شود. این عملیات قابل بازگشت خودکار نیست.`)) return;
+  if (!window.confirm(`عنوان «${item.title}» به‌طور کامل از شیت حذف شود؟${seriesWarning}\nوضعیت و فرادادهٔ وابسته نیز حذف می‌شود. این عملیات قابل بازگشت خودکار نیست.`)) return;
 
   const button = $('#source-delete');
   setBusy(button, true);
@@ -1938,7 +1938,7 @@ async function runLegacyCountryMigration() {
     if (Array.isArray(report.conflicts) && report.conflicts.length) {
       report.conflicts.forEach((item) => lines.push(`• ${item.reason || 'تعارض نامشخص'}`));
     }
-    output.textContent = lines.join('\\n');
+    output.textContent = lines.join('\n');
 
     if ((counts.conflicts || 0) > 0) {
       showToast('مهاجرت به دلیل تعارض متوقف شد؛ هیچ Apply انجام نشد.', 'error');
@@ -1952,7 +1952,7 @@ async function runLegacyCountryMigration() {
     }
 
     button.textContent = 'در حال اجرای مهاجرت…';
-    output.textContent += '\\n\\nپیش‌نمایش بدون تعارض بود؛ Apply با همان planHash و کنترل تازگی سمت سرور آغاز شد.';
+    output.textContent += '\n\nپیش‌نمایش بدون تعارض بود؛ Apply با همان planHash و کنترل تازگی سمت سرور آغاز شد.';
     const applied = await api(`${API_ROOT}/maintenance/country-taxonomy/legacy-ko-apply`, {
       method: 'POST',
       body: JSON.stringify({
@@ -1968,7 +1968,7 @@ async function runLegacyCountryMigration() {
       `فیلترهای اصلاح‌شده: ${fa(result.counts?.updatedCategories || 0)}`,
       `KR ایجاد شد: ${result.createdCanonical ? 'بله' : 'خیر'}`,
       `KO حذف شد: ${result.deletedLegacy ? 'بله' : 'خیر'}`,
-    ].join('\\n');
+    ].join('\n');
     showToast('مهاجرت KO به KR با موفقیت اجرا شد.');
     const verification = await api(`${API_ROOT}/maintenance/country-taxonomy/legacy-ko-plan`);
     const finalCounts = verification.body.data.counts || {};
@@ -1979,14 +1979,14 @@ async function runLegacyCountryMigration() {
       `فیلترهای باقی‌مانده: ${fa(finalCounts.categoryUpdates || 0)}`,
       `تعارض‌ها: ${fa(finalCounts.conflicts || 0)}`,
       `KO باقی‌مانده: ${verification.body.data.legacyExists ? 'بله' : 'خیر'}`,
-    ].join('\\n');
+    ].join('\n');
     if ((finalCounts.contentUpdates || 0) || (finalCounts.categoryUpdates || 0) ||
         (finalCounts.conflicts || 0) || verification.body.data.legacyExists) {
       showToast('مهاجرت کامل نیست؛ گزارش بازبینی را بررسی کنید.', 'error');
     }
     await loadTaxonomy('country');
   } catch (error) {
-    output.textContent += `\\n\\nعملیات متوقف شد: ${error.message || 'خطای نامشخص'}`;
+    output.textContent += `\n\nعملیات متوقف شد: ${error.message || 'خطای نامشخص'}`;
     reportApiError(error);
   } finally {
     setBusy(button, false);
