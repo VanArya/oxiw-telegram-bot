@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const express = require('express');
-const { getCategoryItems, listCategories } = require('./catalog-core');
+const { getCategoryItems, listCategories, searchCatalogItems } = require('./catalog-core');
 const { PRODUCER_COUNTRIES } = require('./catalog-producer-country');
 const { createCatalogSheetAdapter } = require('./catalog-sheet-adapter');
 const {
@@ -83,12 +83,16 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
   if (values.genreId !== undefined && !metadataEnabled) {
     throw new ApiError(400, 'FILTER_NOT_READY', 'فیلتر ژانر هنوز در منبع فراداده فعال نیست.');
   }
-  if (values.q !== undefined) {
-    throw new ApiError(400, 'FILTER_NOT_READY', 'جست‌وجوی عنوان هنوز در قرارداد اجرایی آماده نیست.');
-  }
 
   const filters = [];
   const filtersApplied = {};
+  const query = values.q === undefined ? undefined : values.q.normalize('NFC').trim();
+  if (query !== undefined) {
+    if (!query || query.length > 100) {
+      throw new ApiError(400, 'INVALID_FILTER', 'عبارت جست‌وجو باید بین ۱ تا ۱۰۰ نویسه باشد.');
+    }
+    filtersApplied.q = query;
+  }
   if (values.category !== undefined) {
     if (!categories.some((category) => category.slug === values.category && category.enabled === true)) {
       throw new ApiError(400, 'INVALID_FILTER', 'دسته‌بندی پشتیبانی نمی‌شود.');
@@ -149,6 +153,7 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
 
   return {
     filter: filters.length === 0 ? undefined : { all: filters },
+    query,
     filtersApplied,
     page: positiveInteger(values.page, 'page', 1),
     pageSize: positiveInteger(values.pageSize, 'pageSize', DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
@@ -215,16 +220,17 @@ function createCatalogApi({
       const items = selectedCategory
         ? await adapter.listCategoryItems(selectedCategory)
         : await adapter.listItems(parsed.filter);
+      const matchedItems = parsed.query === undefined ? items : searchCatalogItems(items, parsed.query);
       const start = (parsed.page - 1) * parsed.pageSize;
       if (!Number.isSafeInteger(start)) {
         throw new ApiError(400, 'INVALID_PAGINATION', 'محدودهٔ صفحه‌بندی معتبر نیست.');
       }
       return res.json({
-        data: items.slice(start, start + parsed.pageSize),
+        data: matchedItems.slice(start, start + parsed.pageSize),
         meta: {
           page: parsed.page,
           pageSize: parsed.pageSize,
-          total: items.length,
+          total: matchedItems.length,
           filtersApplied: parsed.filtersApplied,
         },
       });
