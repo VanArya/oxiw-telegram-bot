@@ -1746,6 +1746,10 @@ test('exposes payment requests and actions only to the configured owner', async 
       calls.push({ kind: 'report' });
       return { reconciliationClean: true };
     },
+    async getReceiptImage(input) {
+      calls.push({ kind: 'receipt', input });
+      return { buffer: Buffer.from('receipt-image'), contentType: 'image/png' };
+    },
     async approve(input) {
       calls.push({ kind: 'approve', input });
       return { status: 'approved', rowNumber: input.rowNumber, newBalance: 5 };
@@ -1770,6 +1774,11 @@ test('exposes payment requests and actions only to the configured owner', async 
     const report = await json(await fetch(`${baseUrl}${ADMIN_PATH}/payments/report`));
     assert.equal(report.status, 200);
     assert.equal(report.body.data.reconciliationClean, true);
+
+    const receipt = await fetch(`${baseUrl}${ADMIN_PATH}/payments/2/receipt`);
+    assert.equal(receipt.status, 200);
+    assert.equal(receipt.headers.get('content-type'), 'image/png');
+    assert.equal(await receipt.text(), 'receipt-image');
 
     const approve = await json(await fetch(`${baseUrl}${ADMIN_PATH}/payments/2/approve`, { method: 'POST' }));
     assert.equal(approve.status, 200);
