@@ -46,7 +46,9 @@ async function createLegacyCountryMigrationPlan(provider) {
   if (!provider ||
       typeof provider.listAllTaxonomyTerms !== 'function' ||
       typeof provider.listContentMetadataWithVersion !== 'function' ||
-      typeof provider.listCategories !== 'function') {
+      typeof provider.listCategories !== 'function' ||
+      typeof provider.getTaxonomyTermWithVersion !== 'function' ||
+      typeof provider.getCategoryWithVersion !== 'function') {
     throw new TypeError('A readable writable catalog metadata provider is required.');
   }
 
@@ -57,6 +59,10 @@ async function createLegacyCountryMigrationPlan(provider) {
   ]);
   const legacy = terms.find((term) => term.id === LEGACY_COUNTRY_ID) || null;
   const canonical = terms.find((term) => term.id === CANONICAL_COUNTRY_ID) || null;
+  const [legacyVersioned, canonicalVersioned] = await Promise.all([
+    legacy ? provider.getTaxonomyTermWithVersion('country', LEGACY_COUNTRY_ID) : null,
+    canonical ? provider.getTaxonomyTermWithVersion('country', CANONICAL_COUNTRY_ID) : null,
+  ]);
   const conflicts = [];
 
   if (legacy && legacy.labelFa !== CANONICAL_LABEL) {
@@ -102,6 +108,8 @@ async function createLegacyCountryMigrationPlan(provider) {
   const plan = {
     legacyExists: Boolean(legacy),
     canonicalExists: Boolean(canonical),
+    legacyVersion: legacyVersioned?.version ?? null,
+    canonicalVersion: canonicalVersioned?.version ?? null,
     createCanonical: Boolean(legacy && !canonical),
     contentUpdates,
     categoryUpdates,
@@ -128,7 +136,7 @@ async function applyLegacyCountryMigration({ provider, actorId, expectedPlanHash
 
   if (plan.createCanonical) {
     const legacy = await provider.getTaxonomyTermWithVersion('country', LEGACY_COUNTRY_ID);
-    if (!legacy || legacy.value.labelFa !== CANONICAL_LABEL) {
+    if (!legacy || legacy.version !== plan.legacyVersion || legacy.value.labelFa !== CANONICAL_LABEL) {
       return { blocked: true, reason: 'MIGRATION_PLAN_STALE', plan };
     }
     await provider.upsertTaxonomyTerm('country', CANONICAL_COUNTRY_ID, {
@@ -139,7 +147,7 @@ async function applyLegacyCountryMigration({ provider, actorId, expectedPlanHash
     }, { expectedVersion: 0, actorId });
   } else if (plan.canonicalExists) {
     const canonical = await provider.getTaxonomyTermWithVersion('country', CANONICAL_COUNTRY_ID);
-    if (!canonical || canonical.value.labelFa !== CANONICAL_LABEL || !canonical.value.enabled) {
+    if (!canonical || canonical.version !== plan.canonicalVersion || canonical.value.labelFa !== CANONICAL_LABEL || !canonical.value.enabled) {
       return { blocked: true, reason: 'MIGRATION_CANONICAL_UNAVAILABLE', plan };
     }
   }
@@ -171,7 +179,7 @@ async function applyLegacyCountryMigration({ provider, actorId, expectedPlanHash
 
   if (plan.deleteLegacy) {
     const legacy = await provider.getTaxonomyTermWithVersion('country', LEGACY_COUNTRY_ID);
-    if (!legacy) return { blocked: true, reason: 'MIGRATION_PLAN_STALE', plan, updatedContent, updatedCategories };
+    if (!legacy || legacy.version !== plan.legacyVersion) return { blocked: true, reason: 'MIGRATION_PLAN_STALE', plan, updatedContent, updatedCategories };
     await provider.deleteTaxonomyTerm('country', LEGACY_COUNTRY_ID, {
       expectedVersion: legacy.version, actorId,
     });
