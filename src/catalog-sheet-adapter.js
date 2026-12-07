@@ -113,6 +113,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
   async function loadContents() {
     const snapshots = await Promise.all(SHEETS.map((sheetName) => provider.readSheet(sheetName)));
     const contents = [];
+    const sourceRecordsById = new Map();
     const sourceHasProducerCountryHeaderById = new Map();
 
     const seenIds = new Set();
@@ -162,7 +163,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
     });
 
     if (!metadataProvider) {
-      return { contents, countryLabels: undefined };
+      return { contents, sourceRecordsById, countryLabels: undefined };
     }
 
     let countryIds;
@@ -227,21 +228,27 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
         );
       }
     }));
-    return { contents: resolvedContents, countryLabels, genreLabels };
+    return { contents: resolvedContents, sourceRecordsById, countryLabels, genreLabels };
   }
 
   return Object.freeze({
     async listItems(filter) {
-      const { contents, countryLabels, genreLabels } = await loadContents();
+      const { contents, sourceRecordsById, countryLabels, genreLabels } = await loadContents();
       return filterCatalogItems(contents, filter)
-        .map((content) => toPublicCatalogDto({ content }, countryLabels ? { countryLabels, genreLabels } : undefined))
+        .map((content) => toPublicCatalogDto(
+          { content, sourceRecord: sourceRecordsById.get(content.id) },
+          countryLabels ? { countryLabels, genreLabels } : undefined,
+        ))
         .filter(Boolean);
     },
 
     async listCategoryItems(category) {
-      const { contents, countryLabels, genreLabels } = await loadContents();
+      const { contents, sourceRecordsById, countryLabels, genreLabels } = await loadContents();
       return getCategoryItems(contents, category)
-        .map((content) => toPublicCatalogDto({ content }, countryLabels ? { countryLabels, genreLabels } : undefined))
+        .map((content) => toPublicCatalogDto(
+          { content, sourceRecord: sourceRecordsById.get(content.id) },
+          countryLabels ? { countryLabels, genreLabels } : undefined,
+        ))
         .filter(Boolean);
     },
 
