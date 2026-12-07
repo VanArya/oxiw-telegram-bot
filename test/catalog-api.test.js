@@ -90,7 +90,10 @@ test('supports normalized title search and Iranian/foreign origin filters', asyn
     const normalized = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=%D9%81%D9%8A%D9%84%D9%85`);
     assert.equal(normalized.response.status, 200);
     assert.deepEqual(normalized.body.data.map((item) => item.id).sort(), [
-      'movie:fixture-movie-ir', 'movie:fixture-movie-us',
+      'movie:fixture-movie-invalid-country',
+      'movie:fixture-movie-ir',
+      'movie:fixture-movie-unknown-country',
+      'movie:fixture-movie-us',
     ]);
 
     const iranian = await jsonResponse(`${baseUrl}/api/v1/catalog/items?origin=iranian`);
