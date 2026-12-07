@@ -155,6 +155,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
           mapped.content.id,
           snapshot.headers.includes('سازنده'),
         );
+        sourceRecordsById.set(mapped.content.id, mapped.sourceRecord);
         delete mapped.content.genreIds;
         mapped.content.approvalStatus = 'unknown';
         mapped.content.publicationStatus = 'unknown';
