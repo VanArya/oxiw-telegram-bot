@@ -118,22 +118,6 @@ async function createDownloadToken(
     movieCode
   );
 
-  const state =
-    userStates.get(chatId) || {};
-
-  userStates.set(
-    chatId,
-    {
-      ...state,
-
-      downloadToken: {
-        token: token,
-        movieCode: movieCode,
-        createdAt: Date.now()
-      }
-    }
-  );
-
   return token;
 
 }
