@@ -57,6 +57,26 @@ test('lists only public fixture DTOs with supported filters and bounded paginati
   });
 });
 
+test('filters suggested content through the public query contract', async () => {
+  await withApiServer(options(), async (baseUrl) => {
+    const { response, body } = await jsonResponse(
+      `${baseUrl}/api/v1/catalog/items?kind=movie&suggested=true`,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.data.map((item) => item.id), ['movie:fixture-movie-us']);
+    assert.deepEqual(body.meta.filtersApplied, { kind: 'movie', suggested: true });
+    assert.equal(body.data[0].suggested, true);
+    assert.equal(body.data[0].actors, 'بازیگر نمونه');
+    assert.equal(body.data[0].summary, 'خلاصه نمونه');
+    assert.equal(body.data[0].language, 'English');
+    assert.equal(body.data[0].trailerUrl, 'https://example.test/trailer');
+    assert.equal(body.data[0].posterUrl, 'https://example.test/poster.jpg');
+    assert.equal(body.data[0].urlId, 'fixture-movie-us');
+    assert.equal(body.data[0].rating, 8.1);
+    assert.equal(JSON.stringify(body).includes('fake-file-us'), false);
+  });
+});
+
 test('public catalog remains available when one source row is malformed', async () => {
   const baseProvider = createFixtureProvider();
   const provider = {
@@ -97,6 +117,7 @@ test('rejects invalid and not-yet-supported filters without running them', async
       ['genreId=missing', 'INVALID_FILTER'],
       ['unknown=value', 'INVALID_FILTER'],
       ['kind=movie&kind=series', 'INVALID_FILTER'],
+      ['suggested=yes', 'INVALID_FILTER'],
     ]) {
       const { response, body } = await jsonResponse(
         `${baseUrl}/api/v1/catalog/items?${query}`,

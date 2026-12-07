@@ -18,7 +18,7 @@ const BASE_PATH = '/api/v1/catalog';
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const ALLOWED_QUERY_KEYS = new Set([
-  'kind', 'countryId', 'origin', 'genreId', 'category', 'q', 'year', 'page', 'pageSize',
+  'kind', 'countryId', 'origin', 'genreId', 'category', 'q', 'year', 'suggested', 'page', 'pageSize',
 ]);
 
 class ApiError extends Error {
@@ -97,7 +97,7 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
     if (!categories.some((category) => category.slug === values.category && category.enabled === true)) {
       throw new ApiError(400, 'INVALID_FILTER', 'دسته‌بندی پشتیبانی نمی‌شود.');
     }
-    if (['kind', 'countryId', 'origin', 'genreId', 'year'].some((key) => values[key] !== undefined)) {
+    if (['kind', 'countryId', 'origin', 'genreId', 'year', 'suggested'].some((key) => values[key] !== undefined)) {
       throw new ApiError(400, 'INVALID_FILTER', 'دسته‌بندی را نمی‌توان با فیلترهای دیگر ترکیب کرد.');
     }
     filtersApplied.category = values.category;
@@ -149,6 +149,15 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
     }
     filters.push({ field: 'releaseYear', op: 'eq', value: year });
     filtersApplied.year = year;
+  }
+
+  if (values.suggested !== undefined) {
+    if (!['true', 'false'].includes(values.suggested)) {
+      throw new ApiError(400, 'INVALID_FILTER', 'پارامتر suggested باید true یا false باشد.');
+    }
+    const suggested = values.suggested === 'true';
+    filters.push({ field: 'suggested', op: 'eq', value: suggested });
+    filtersApplied.suggested = suggested;
   }
 
   return {

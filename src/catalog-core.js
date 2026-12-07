@@ -5,6 +5,7 @@ const FILTER_FIELDS = new Set([
   'countryIds',
   'genreIds',
   'releaseYear',
+  'suggested',
 ]);
 const KINDS = new Set(['movie', 'series']);
 const COMPARISON_OPS = new Set(['eq', 'gte', 'lte']);
@@ -57,6 +58,13 @@ function assertFilter(expression, depth = 0) {
   if (field === 'kind') {
     if (op !== 'eq' || !KINDS.has(value)) {
       throw new TypeError('Invalid kind condition.');
+    }
+    return;
+  }
+
+  if (field === 'suggested') {
+    if (op !== 'eq' || typeof value !== 'boolean') {
+      throw new TypeError('Invalid suggested condition.');
     }
     return;
   }
