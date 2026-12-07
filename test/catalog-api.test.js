@@ -63,7 +63,9 @@ test('rejects invalid and not-yet-supported filters without running them', async
       ['year=1700', 'INVALID_FILTER'],
       ['kind=series&year=2020', 'INVALID_FILTER'],
       ['genreId=missing', 'INVALID_FILTER'],
-      ['q=title', 'FILTER_NOT_READY'],
+      ['q=%20%20', 'INVALID_FILTER'],
+      ['q=' + 'x'.repeat(101), 'INVALID_FILTER'],
+      ['origin=unknown', 'INVALID_FILTER'],
       ['unknown=value', 'INVALID_FILTER'],
       ['kind=movie&kind=series', 'INVALID_FILTER'],
     ]) {
@@ -74,6 +76,37 @@ test('rejects invalid and not-yet-supported filters without running them', async
       assert.equal(body.error.code, expectedCode, query);
       assert.equal(typeof body.error.requestId, 'string');
     }
+  });
+});
+
+test('supports normalized title search and Iranian/foreign origin filters', async () => {
+  await withApiServer(options(), async (baseUrl) => {
+    const title = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=%D8%A7%DB%8C%D8%B1%D8%A7%D9%86%DB%8C%20%D8%B3%D8%A7%D8%AE%D8%AA%DA%AF%DB%8C`);
+    assert.equal(title.response.status, 200);
+    assert.deepEqual(title.body.data.map((item) => item.id).sort(), [
+      'movie:fixture-movie-ir', 'series:fixture-series-ir',
+    ]);
+
+    const normalized = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=%D9%81%D9%8A%D9%84%D9%85`);
+    assert.equal(normalized.response.status, 200);
+    assert.deepEqual(normalized.body.data.map((item) => item.id).sort(), [
+      'movie:fixture-movie-invalid-country',
+      'movie:fixture-movie-ir',
+      'movie:fixture-movie-unknown-country',
+      'movie:fixture-movie-us',
+    ]);
+
+    const iranian = await jsonResponse(`${baseUrl}/api/v1/catalog/items?origin=iranian`);
+    assert.equal(iranian.response.status, 200);
+    assert.deepEqual(iranian.body.data.map((item) => item.id).sort(), [
+      'movie:fixture-movie-ir', 'series:fixture-series-ir',
+    ]);
+
+    const foreign = await jsonResponse(`${baseUrl}/api/v1/catalog/items?origin=foreign`);
+    assert.equal(foreign.response.status, 200);
+    assert.deepEqual(foreign.body.data.map((item) => item.id).sort(), [
+      'movie:fixture-movie-us', 'series:fixture-series-us',
+    ]);
   });
 });
 
