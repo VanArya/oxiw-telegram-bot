@@ -124,6 +124,11 @@ function createCatalogHttpService({
 
   const app = express();
   app.disable('x-powered-by');
+  // Preserve the opener relationship required by Firebase's cross-origin auth popup.
+  app.use((req, res, next) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
   app.set('trust proxy', 1);
 
   const publicRateLimit = createInMemoryRateLimiter({
