@@ -4,6 +4,37 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createTelegramCatalogClient, toLegacyCatalogRecord } = require('../src/telegram-catalog-client');
 
+test('checks the Catalog Core readiness endpoint with a bounded timeout', async () => {
+  const calls = [];
+  const client = createTelegramCatalogClient({
+    baseUrl: 'https://catalog.example/',
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return { ok: true, status: 200, async json() { return { status: 'ready' }; } };
+    },
+  });
+
+  assert.equal(await client.checkAccess(), true);
+  assert.equal(calls[0].url, 'https://catalog.example/health/ready');
+  assert.equal(calls[0].options.method, 'GET');
+  assert.equal(calls[0].options.signal instanceof AbortSignal, true);
+});
+
+test('fails closed when Catalog Core readiness is unavailable', async () => {
+  const client = createTelegramCatalogClient({
+    baseUrl: 'https://catalog.example',
+    fetchImpl: async () => ({
+      ok: false,
+      status: 503,
+      async json() { return { status: 'not_ready' }; },
+    }),
+  });
+
+  await assert.rejects(client.checkAccess(), (error) =>
+    error.code === 'CATALOG_API_NOT_READY' && error.status === 503
+  );
+});
+
 test('maps public movie DTOs to the bot compatibility shape without file IDs', () => {
   const record = toLegacyCatalogRecord({
     id: 'movie:M-100',
