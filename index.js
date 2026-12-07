@@ -75,6 +75,13 @@ app.get("/health/ready", async (req, res) => {
   }
 
   try {
+    await catalogClient.checkAccess();
+  } catch (error) {
+    logSafeError(console, "Bot readiness check failed", error, { stage: "catalog_api" });
+    return res.status(503).json({ status: "not_ready" });
+  }
+
+  try {
     await sheets.spreadsheets.get({
       spreadsheetId: SPREADSHEET_ID,
       fields: "spreadsheetId"
