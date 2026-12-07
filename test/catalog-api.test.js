@@ -57,6 +57,17 @@ test('lists only public fixture DTOs with supported filters and bounded paginati
   });
 });
 
+test('filters suggested content through the public query contract', async () => {
+  await withApiServer(options(), async (baseUrl) => {
+    const { response, body } = await jsonResponse(
+      `${baseUrl}/api/v1/catalog/items?kind=movie&suggested=true`,
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.data.map((item) => item.id), ['movie:fixture-movie-us']);
+    assert.deepEqual(body.meta.filtersApplied, { kind: 'movie', suggested: true });
+  });
+});
+
 test('public catalog remains available when one source row is malformed', async () => {
   const baseProvider = createFixtureProvider();
   const provider = {
@@ -97,6 +108,7 @@ test('rejects invalid and not-yet-supported filters without running them', async
       ['genreId=missing', 'INVALID_FILTER'],
       ['unknown=value', 'INVALID_FILTER'],
       ['kind=movie&kind=series', 'INVALID_FILTER'],
+      ['suggested=yes', 'INVALID_FILTER'],
     ]) {
       const { response, body } = await jsonResponse(
         `${baseUrl}/api/v1/catalog/items?${query}`,
