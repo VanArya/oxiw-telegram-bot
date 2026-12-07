@@ -108,6 +108,50 @@ test('rejects invalid and not-yet-supported filters without running them', async
   });
 });
 
+test('sorts public catalog results by rating with missing ratings last', async () => {
+  const baseProvider = createFixtureProvider();
+  const ratings = {
+    'fixture-movie-ir': '7.5',
+    'fixture-movie-us': '9.0',
+    'fixture-movie-unknown-country': '8.5',
+    'fixture-movie-invalid-country': '8.5',
+    'fixture-series-ir': '9.5',
+    'fixture-series-us': '8.5',
+  };
+  const provider = {
+    async readSheet(sheetName) {
+      const snapshot = await baseProvider.readSheet(sheetName);
+      const codeHeader = sheetName === 'سینمایی' ? 'کد سیستم' : 'کد سریال';
+      const codeIndex = snapshot.headers.indexOf(codeHeader);
+      return {
+        headers: [...snapshot.headers, 'امتیاز'],
+        rows: snapshot.rows.map((row) => [
+          ...row,
+          ratings[String(row[codeIndex] || '')] || '',
+        ]),
+      };
+    },
+  };
+
+  await withApiServer({ ...options(), provider }, async (baseUrl) => {
+    const result = await jsonResponse(`${baseUrl}/api/v1/catalog/items?sort=rating_desc&page=1&pageSize=10`);
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(result.body.data.map((item) => item.id), [
+      'series:fixture-series-ir',
+      'movie:fixture-movie-us',
+      'movie:fixture-movie-invalid-country',
+      'movie:fixture-movie-unknown-country',
+      'series:fixture-series-us',
+      'movie:fixture-movie-ir',
+    ]);
+    assert.deepEqual(result.body.meta.filtersApplied, { sort: 'rating_desc' });
+
+    const unsupported = await jsonResponse(`${baseUrl}/api/v1/catalog/items?sort=popular`);
+    assert.equal(unsupported.response.status, 400);
+    assert.equal(unsupported.body.error.code, 'INVALID_FILTER');
+  });
+});
+
 test('validates pagination and caps page size', async () => {
   await withApiServer(options(), async (baseUrl) => {
     const invalid = await jsonResponse(`${baseUrl}/api/v1/catalog/items?page=0`);
