@@ -1,0 +1,46 @@
+name: Temporary dependency audit
+
+on:
+  push:
+    branches:
+      - audit/catalog-deps-2026-12-07
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Report dependency advisories without failing the audit job
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          console.log('VULNERABILITY_COUNTS', JSON.stringify(report.metadata?.vulnerabilities || {}));
+          for (const [name, issue] of Object.entries(report.vulnerabilities || {})) {
+            console.log('PACKAGE', JSON.stringify({
+              name,
+              severity: issue.severity,
+              isDirect: issue.isDirect,
+              range: issue.range,
+              fixAvailable: issue.fixAvailable,
+              advisories: (issue.via || []).filter((item) => typeof item === 'object').map((item) => ({
+                title: item.title,
+                url: item.url,
+                range: item.range,
+                cwe: item.cwe,
+                cvss: item.cvss?.score
+              }))
+            }));
+          }
+          NODE
