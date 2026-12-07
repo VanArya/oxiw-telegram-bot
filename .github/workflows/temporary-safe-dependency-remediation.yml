@@ -1,0 +1,56 @@
+name: Temporary safe dependency remediation
+
+on:
+  push:
+    branches:
+      - fix/catalog-dependency-audit
+
+permissions:
+  contents: write
+
+jobs:
+  remediate:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Apply compatible security updates only
+        run: npm audit fix --ignore-scripts --no-fund || true
+      - name: Run full automated tests
+        run: npm test
+      - name: Verify no high or critical advisories remain
+        shell: bash
+        run: |
+          npm audit --json > npm-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities || {};
+          console.log('VULNERABILITY_COUNTS', JSON.stringify(counts));
+          for (const [name, issue] of Object.entries(report.vulnerabilities || {})) {
+            console.log('PACKAGE', JSON.stringify({
+              name, severity: issue.severity, range: issue.range,
+              fixAvailable: issue.fixAvailable
+            }));
+          }
+          if ((counts.high || 0) > 0 || (counts.critical || 0) > 0) {
+            process.exitCode = 1;
+          }
+          NODE
+      - name: Commit lockfile remediation on this isolated branch
+        shell: bash
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No package-lock changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix: update vulnerable transitive dependencies"
+          git push origin HEAD
