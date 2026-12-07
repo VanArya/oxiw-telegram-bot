@@ -87,6 +87,11 @@ function mapCatalogSheetRow(sheetName, row) {
     kind,
     title: requiredText(row, 'اسم فیلم'),
   };
+  const suggestedValue = optionalSourceText(row, 'پیشنهادی');
+  if (suggestedValue !== undefined) {
+    content.suggested = ['پیشنهادی', 'بله', 'true', 'yes', '1']
+      .includes(suggestedValue.toLocaleLowerCase('fa'));
+  }
   if (kind === 'movie') {
     const releaseYear = optionalYear(row, 'سال');
     if (releaseYear !== undefined) {
@@ -174,10 +179,14 @@ function toPublicCatalogDto(mappedRecord, { countryLabels = {}, genreLabels = {}
     if (Number.isFinite(rating)) dto.rating = rating;
   }
 
-  const suggested = optionalSourceText(sourceRecord, 'پیشنهادی');
-  if (suggested !== undefined) {
-    dto.suggested = ['پیشنهادی', 'بله', 'true', 'yes', '1']
-      .includes(suggested.toLocaleLowerCase('fa'));
+  if (typeof content.suggested === 'boolean') {
+    dto.suggested = content.suggested;
+  } else {
+    const suggested = optionalSourceText(sourceRecord, 'پیشنهادی');
+    if (suggested !== undefined) {
+      dto.suggested = ['پیشنهادی', 'بله', 'true', 'yes', '1']
+        .includes(suggested.toLocaleLowerCase('fa'));
+    }
   }
   if (Number.isInteger(content.releaseYear)) {
     dto.releaseYear = content.releaseYear;
