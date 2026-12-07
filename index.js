@@ -7,6 +7,7 @@ const { summarizePaymentSheets } = require("./src/payment-report");
 const { getPaymentDetails, formatCardNumber } = require("./src/payment-config");
 const { createTelegramCatalogClient } = require("./src/telegram-catalog-client");
 const { generateDownloadToken } = require("./src/download-token");
+const { isPrivateTelegramChat } = require("./src/telegram-chat-scope");
 
 const catalogClient = createTelegramCatalogClient({
   baseUrl: process.env.CATALOG_API_BASE_URL || "https://oxiw-catalog-core.onrender.com"
@@ -1283,6 +1284,14 @@ async function processMessage(
 
   const chatId =
     message.chat.id;
+
+  if (!isPrivateTelegramChat(message.chat)) {
+    await sendTelegramMessage(
+      chatId,
+      "برای حفظ امنیت حساب و جلوگیری از تداخل وضعیت کاربران، لطفاً ربات را در گفت‌وگوی خصوصی باز کنید."
+    );
+    return;
+  }
 
   const text =
     String(
@@ -2561,6 +2570,26 @@ async function processCallback(
 
   const chatId =
     callback.message.chat.id;
+
+  if (!isPrivateTelegramChat(callback.message.chat)) {
+    try {
+      await fetch(
+        `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/answerCallbackQuery`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            callback_query_id: callback.id,
+            show_alert: true,
+            text: "برای استفاده از امکانات ربات، گفت‌وگوی خصوصی را باز کنید."
+          })
+        }
+      );
+    } catch (error) {
+      logSafeError(console, "Callback acknowledgement error", error);
+    }
+    return;
+  }
 
   const data =
     callback.data;
