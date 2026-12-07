@@ -17,7 +17,7 @@ const BASE_PATH = '/api/v1/catalog';
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const ALLOWED_QUERY_KEYS = new Set([
-  'kind', 'countryId', 'genreId', 'category', 'q', 'year', 'page', 'pageSize',
+  'kind', 'countryId', 'genreId', 'category', 'q', 'origin', 'year', 'page', 'pageSize',
 ]);
 
 class ApiError extends Error {
@@ -62,6 +62,19 @@ function positiveInteger(value, key, fallback, maximum) {
   return parsed;
 }
 
+function normalizeSearchText(value) {
+  return String(value)
+    .normalize('NFKC')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[\u200c\s]+/g, ' ')
+    .trim()
+    .toLocaleLowerCase('fa');
+}
+
 function parseListQuery(searchParams, { countryTerms, genreTerms, categories, metadataEnabled }) {
   for (const key of searchParams.keys()) {
     if (!ALLOWED_QUERY_KEYS.has(key)) {
@@ -76,8 +89,11 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
   if (values.genreId !== undefined && !metadataEnabled) {
     throw new ApiError(400, 'FILTER_NOT_READY', 'فیلتر ژانر هنوز در منبع فراداده فعال نیست.');
   }
-  if (values.q !== undefined) {
-    throw new ApiError(400, 'FILTER_NOT_READY', 'جست‌وجوی عنوان هنوز در قرارداد اجرایی آماده نیست.');
+  if (values.q !== undefined && (values.q.trim() === '' || values.q.length > 100)) {
+    throw new ApiError(400, 'INVALID_FILTER', 'عبارت جست‌وجو باید بین 1 تا 100 نویسه باشد.');
+  }
+  if (values.origin !== undefined && !['iranian', 'foreign'].includes(values.origin)) {
+    throw new ApiError(400, 'INVALID_FILTER', 'مبدأ تولید پشتیبانی نمی‌شود.');
   }
 
   const filters = [];
@@ -86,7 +102,7 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
     if (!categories.some((category) => category.slug === values.category && category.enabled === true)) {
       throw new ApiError(400, 'INVALID_FILTER', 'دسته‌بندی پشتیبانی نمی‌شود.');
     }
-    if (['kind', 'countryId', 'genreId', 'year'].some((key) => values[key] !== undefined)) {
+    if (['kind', 'countryId', 'genreId', 'origin', 'year'].some((key) => values[key] !== undefined)) {
       throw new ApiError(400, 'INVALID_FILTER', 'دسته‌بندی را نمی‌توان با فیلترهای دیگر ترکیب کرد.');
     }
     filtersApplied.category = values.category;
@@ -112,6 +128,8 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
     filters.push({ field: 'genreIds', op: 'contains', value: values.genreId });
     filtersApplied.genreId = values.genreId;
   }
+  if (values.q !== undefined) filtersApplied.q = values.q.trim();
+  if (values.origin !== undefined) filtersApplied.origin = values.origin;
   if (values.year !== undefined) {
     if (values.kind === 'series') {
       throw new ApiError(400, 'INVALID_FILTER', 'فیلتر year فقط برای فیلم سینمایی پشتیبانی می‌شود.');
@@ -192,9 +210,22 @@ function createCatalogApi({
       const selectedCategory = parsed.filtersApplied.category === undefined
         ? undefined
         : listCategories(activeCategories).find((category) => category.slug === parsed.filtersApplied.category);
-      const items = selectedCategory
+      let items = selectedCategory
         ? await adapter.listCategoryItems(selectedCategory)
         : await adapter.listItems(parsed.filter);
+
+      if (parsed.filtersApplied.q !== undefined) {
+        const needle = normalizeSearchText(parsed.filtersApplied.q);
+        items = items.filter((item) => normalizeSearchText(item.title).includes(needle));
+      }
+      if (parsed.filtersApplied.origin !== undefined) {
+        items = items.filter((item) => {
+          const countryIds = Array.isArray(item.countries) ? item.countries.map((country) => country.id) : [];
+          if (parsed.filtersApplied.origin === 'iranian') return countryIds.includes('IR');
+          return countryIds.length > 0 && !countryIds.includes('IR');
+        });
+      }
+
       const start = (parsed.page - 1) * parsed.pageSize;
       if (!Number.isSafeInteger(start)) {
         throw new ApiError(400, 'INVALID_PAGINATION', 'محدودهٔ صفحه‌بندی معتبر نیست.');
