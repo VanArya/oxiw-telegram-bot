@@ -105,3 +105,71 @@ test('fails closed on invalid responses, server errors, and invalid filters', as
   await assert.rejects(invalid.searchMovies('', 'iranian'), /Invalid catalog search query/);
   await assert.rejects(invalid.listMovies({ origin: 'unknown' }), /Invalid catalog origin filter/);
 });
+
+test('selects a random item from a uniformly sampled catalog page', async () => {
+  const calls = [];
+  const client = createTelegramCatalogClient({
+    baseUrl: 'https://catalog.example.invalid',
+    randomFn: () => 0.5,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      calls.push(parsed);
+      const page = Number(parsed.searchParams.get('page'));
+      const total = 250;
+      const start = (page - 1) * 100;
+      const count = Math.min(100, total - start);
+      return {
+        ok: true,
+        async json() {
+          return {
+            data: Array.from({ length: count }, (_, index) => ({
+              id: `movie:M-${start + index}`,
+              kind: 'movie',
+              systemCode: `M-${start + index}`,
+              title: `فیلم ${start + index}`,
+              countries: [{ id: 'US', labelFa: 'آمریکا' }],
+            })),
+            meta: { total, page, pageSize: 100 },
+          };
+        },
+      };
+    },
+  });
+
+  const result = await client.getRandomItem({ kind: 'movie', origin: 'foreign' });
+  assert.equal(result['کد سیستم'], 'M-125');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].searchParams.get('kind'), 'movie');
+  assert.equal(calls[0].searchParams.get('origin'), 'foreign');
+  assert.equal(calls[1].searchParams.get('page'), '2');
+});
+
+test('returns null when the requested random catalog has no published items', async () => {
+  const client = createTelegramCatalogClient({
+    baseUrl: 'https://catalog.example.invalid',
+    fetchImpl: async () => ({
+      ok: true,
+      async json() { return { data: [], meta: { total: 0, page: 1, pageSize: 100 } }; },
+    }),
+  });
+  assert.equal(await client.getRandomItem({ kind: 'series' }), null);
+});
+
+test('rejects invalid random options and random number generators', async () => {
+  assert.throws(() => createTelegramCatalogClient({
+    baseUrl: 'https://catalog.example.invalid',
+    randomFn: 1,
+    fetchImpl: async () => ({}),
+  }), /random number generator/i);
+
+  const client = createTelegramCatalogClient({
+    baseUrl: 'https://catalog.example.invalid',
+    randomFn: () => 1,
+    fetchImpl: async () => ({
+      ok: true,
+      async json() { return { data: [], meta: { total: 1, page: 1, pageSize: 100 } }; },
+    }),
+  });
+  await assert.rejects(client.getRandomItem({ kind: 'movie' }), /value in \[0, 1\)/);
+  await assert.rejects(client.getRandomItem({ kind: 'unknown' }), /content kind/i);
+});
