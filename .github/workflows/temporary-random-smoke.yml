@@ -1,0 +1,40 @@
+name: Temporary live random catalog smoke
+
+on:
+  push:
+    branches:
+      - smoke/live-random-recommendations
+
+permissions:
+  contents: read
+
+jobs:
+  live-random:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Test live public random catalog selection
+        run: |
+          node <<'NODE'
+          const { createTelegramCatalogClient } = require('./src/telegram-catalog-client');
+          const client = createTelegramCatalogClient({ randomFn: () => 0.5 });
+          (async () => {
+            for (const kind of ['movie', 'series']) {
+              const item = await client.getRandomItem({ kind, origin: 'foreign' });
+              console.log('LIVE_RANDOM_RESULT', JSON.stringify({
+                kind,
+                available: Boolean(item),
+                hasStableCode: Boolean(item && item['کد سیستم']),
+                hasTitle: Boolean(item && item['اسم فیلم'])
+              }));
+            }
+          })().catch((error) => {
+            console.error('LIVE_RANDOM_SMOKE_FAILED', error.code || error.name || 'Error');
+            process.exitCode = 1;
+          });
+          NODE
