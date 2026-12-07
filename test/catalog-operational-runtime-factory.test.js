@@ -278,6 +278,43 @@ test('operational runtime construction has no Firestore reads or writes', async 
   });
 });
 
+test('operational readiness performs read-only dependency probes and fails closed on Firestore denial', async () => {
+  const firestore = makeFirestore();
+  const originalCollection = firestore.collection.bind(firestore);
+  firestore.collection = (name) => {
+    const collection = originalCollection(name);
+    if (name !== 'catalogContentMetadata') return collection;
+    return {
+      ...collection,
+      doc(id) {
+        const reference = collection.doc(id);
+        return {
+          ...reference,
+          async get() {
+            const error = new Error('synthetic Firestore permission detail');
+            error.code = 7;
+            throw error;
+          },
+        };
+      },
+    };
+  };
+
+  const firebase = makeFirebaseAdmin({ firestore });
+  const runtime = await createOperationalCatalogRuntime({
+    env: env(),
+    google: makeGoogle({}),
+    firebaseAdmin: firebase.firebaseAdmin,
+  });
+
+  assert.deepEqual(await runtime.readinessCheck(), {
+    sheetSource: true,
+    metadataStore: false,
+    writableStore: false,
+    auditSink: true,
+  });
+});
+
 test('operational entrypoint preserves the prebuilt app and its public Firebase web config', async () => {
   const operationalEnv = env({
     CATALOG_FIREBASE_WEB_API_KEY: 'public-web-key',
