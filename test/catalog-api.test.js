@@ -65,6 +65,15 @@ test('filters suggested content through the public query contract', async () => 
     assert.equal(response.status, 200);
     assert.deepEqual(body.data.map((item) => item.id), ['movie:fixture-movie-us']);
     assert.deepEqual(body.meta.filtersApplied, { kind: 'movie', suggested: true });
+    assert.equal(body.data[0].suggested, true);
+    assert.equal(body.data[0].actors, 'بازیگر نمونه');
+    assert.equal(body.data[0].summary, 'خلاصه نمونه');
+    assert.equal(body.data[0].language, 'English');
+    assert.equal(body.data[0].trailerUrl, 'https://example.test/trailer');
+    assert.equal(body.data[0].posterUrl, 'https://example.test/poster.jpg');
+    assert.equal(body.data[0].urlId, 'fixture-movie-us');
+    assert.equal(body.data[0].rating, 8.1);
+    assert.equal(JSON.stringify(body).includes('fake-file-us'), false);
   });
 });
 
