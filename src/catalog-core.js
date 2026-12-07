@@ -127,6 +127,8 @@ function filterCatalogItems(items, expression) {
 function normalizeSearchText(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
+    .replace(/[۰-۹]/gu, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/gu, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
     .replace(/[يى]/gu, 'ی')
     .replace(/[ك]/gu, 'ک')
     .replace(/[\u064B-\u065F\u0670\u0640]/gu, '')

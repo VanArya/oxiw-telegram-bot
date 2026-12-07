@@ -8,6 +8,7 @@ const {
   findPublishedItem,
   getCategoryItems,
   listCategories,
+  searchCatalogItems,
 } = require('../src/catalog-core');
 const { categories, items } = require('./fixtures/catalog-fixtures');
 
@@ -89,6 +90,16 @@ test('public visibility requires independent approved and published states', () 
   assert.deepEqual(result.map(({ id }) => id), ['public']);
   assert.equal(findPublishedItem(variants, 'legacy-visibility'), null);
   assert.equal(findPublishedItem(variants, 'legacy-status'), null);
+});
+
+test('search normalizes Persian and Arabic digits against Latin digits', () => {
+  const searchable = [{
+    id: 'movie:digits',
+    title: 'فیلم 2024',
+    systemCode: 'MOV-2024',
+  }];
+  assert.deepEqual(searchCatalogItems(searchable, 'فیلم ۲۰۲۴'), searchable);
+  assert.deepEqual(searchCatalogItems(searchable, 'MOV-٢٠٢٤'), searchable);
 });
 
 test('unsupported fields are rejected', () => {
