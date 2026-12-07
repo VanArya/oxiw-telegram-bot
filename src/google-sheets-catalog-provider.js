@@ -68,6 +68,19 @@ function createGoogleSheetsCatalogProvider({ sheetsClient, spreadsheetId }) {
   }
 
   const provider = {
+    async checkAccess() {
+      try {
+        await sheetsClient.spreadsheets.values.get({
+          spreadsheetId,
+          range: `${quoteSheetRange('سینمایی')}!A1`,
+        });
+        return true;
+      } catch (error) {
+        throw classifyCatalogDependencyError(
+          'sheets', 'readiness_check', error, 'Unable to access catalog sheet.',
+        );
+      }
+    },
     async readSheet(sheetName) {
       if (!SHEETS.has(sheetName)) {
         throw new RangeError('Unsupported catalog sheet.');
