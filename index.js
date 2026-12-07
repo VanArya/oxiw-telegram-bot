@@ -714,8 +714,8 @@ function getMainKeyboard(chatId) {
 
     [
       {
-        text: "🆕 جدیدها",
-        callback_data: "new_movies"
+        text: "🎲 پیشنهاد تصادفی",
+        callback_data: "random_movie"
       },
       {
         text: "ℹ️ راهنما",
@@ -754,7 +754,7 @@ function getHomeButton() {
    نمایش جزئیات فیلم
 ========================= */
 
-async function showMovie(chatId, movie, isRecommendation = false) {
+async function showMovie(chatId, movie, isRecommendation = false, nextRecommendationCallback = "recommend_next_cinema") {
 
   try {
     const state = userStates.get(chatId);
@@ -841,7 +841,7 @@ keyboard.push([
   keyboard.push([
     {
       text: "🔄 پیشنهاد بعدی",
-      callback_data: "recommend_next_cinema"
+      callback_data: nextRecommendationCallback
     }
   ]);
 }
@@ -905,7 +905,7 @@ keyboard.push([
   );
 }
 
-async function showSeries(chatId, series, isRecommendation = false) {
+async function showSeries(chatId, series, isRecommendation = false, nextRecommendationCallback = "recommend_next_series") {
 
   try {
     const state =
@@ -996,7 +996,7 @@ if (isRecommendation) {
   keyboard.push([
     {
       text: "🔄 پیشنهاد بعدی",
-      callback_data: "recommend_next_series"
+      callback_data: nextRecommendationCallback
     }
   ]);
 }
@@ -3311,7 +3311,7 @@ if (data.startsWith("token_package_")) {
 
       chatId,
 
-      "🆕 بخش جدیدها به‌زودی اضافه می‌شود.",
+      "🆕 بخش تازه‌ها پس از ثبت و یکپارچه‌سازی زمان انتشار محتوا فعال می‌شود.",
 
       [
         getHomeButton()
@@ -3333,15 +3333,9 @@ if (data.startsWith("token_package_")) {
 
       chatId,
 
-      "ℹ️ راهنمای کلوپ سفید\n\n" +
-
-      "🎬 برای پیدا کردن فیلم، " +
-      "جستجوی فیلم را انتخاب کنید.\n\n" +
-
-      "📺 بخش سریال در مرحله بعد فعال می‌شود.\n\n" +
-
-      "🎲 پیشنهاد تصادفی و ⭐ پیشنهاد کلوپ سفید " +
-      "نیز در مراحل بعد فعال می‌شوند.",
+      "ℹ️ راهنمای OXIW\\n\\n" +
+      "🎬 برای جست‌وجوی فیلم یا سریال، از گزینه‌های مربوط در منوی اصلی استفاده کنید.\\n\\n" +
+      "🎲 پیشنهاد تصادفی و ⭐ پیشنهادهای منتخب کلوپ سفید در دسترس هستند.",
 
       [
         getHomeButton()
@@ -3358,34 +3352,47 @@ if (data.startsWith("token_package_")) {
   ========================= */
 
  if (data === "random_movie") {
-
-  await sendTelegramMessage(
-    chatId,
-
-    "🎲 پیشنهاد تصادفی\n\n" +
-    "چه نوع محتوایی می‌خواهید؟",
-
-    [
+    await sendTelegramMessage(
+      chatId,
+      "🎲 چه نوع محتوایی را برای پیشنهاد تصادفی می‌خواهید؟",
       [
-        {
-          text: "🎬 سینمایی خارجی",
-          callback_data: "random_cinema"
-        }
-      ],
-      [
-        {
-          text: "📺 سریال خارجی",
-          callback_data: "random_series"
-        }
-      ],
-      getHomeButton()
-    ]
+        [
+          { text: "🎬 فیلم خارجی", callback_data: "random_cinema" },
+          { text: "📺 سریال خارجی", callback_data: "random_series" }
+        ],
+        getHomeButton()
+      ]
+    );
+    return;
+  }
 
-  );
-
-  return;
-}
-
+  if (data === "random_cinema" || data === "random_series") {
+    const kind = data === "random_cinema" ? "movie" : "series";
+    try {
+      const item = await catalogClient.getRandomItem({ kind, origin: "foreign" });
+      if (!item) {
+        await sendTelegramMessage(
+          chatId,
+          "در حال حاضر محتوای منتشرشده‌ای برای این پیشنهاد پیدا نشد.",
+          [getHomeButton()]
+        );
+        return;
+      }
+      if (kind === "movie") {
+        await showMovie(chatId, item, true, "random_cinema");
+      } else {
+        await showSeries(chatId, item, true, "random_series");
+      }
+    } catch (error) {
+      logSafeError(console, "Random catalog recommendation failed", error);
+      await sendTelegramMessage(
+        chatId,
+        "دریافت پیشنهاد تصادفی با مشکل روبه‌رو شد. لطفاً کمی بعد دوباره تلاش کن.",
+        [getHomeButton()]
+      );
+    }
+    return;
+  }
 
   /* =========================
      پیشنهاد کلوپ
