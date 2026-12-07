@@ -113,6 +113,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
   async function loadContents() {
     const snapshots = await Promise.all(SHEETS.map((sheetName) => provider.readSheet(sheetName)));
     const contents = [];
+    const sourceRecordsById = new Map();
     const sourceHasProducerCountryHeaderById = new Map();
 
     const seenIds = new Set();
@@ -150,6 +151,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
         seenIds.add(mapped.content.id);
         // The live `سازنده` column is authoritative when present. Metadata country
         // remains a compatibility fallback only for older sheets without that header.
+        sourceRecordsById.set(mapped.content.id, mapped.sourceRecord);
         sourceHasProducerCountryHeaderById.set(
           mapped.content.id,
           snapshot.headers.includes('سازنده'),
@@ -162,7 +164,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
     });
 
     if (!metadataProvider) {
-      return { contents, countryLabels: undefined };
+      return { contents, countryLabels: undefined, sourceRecordsById };
     }
 
     let countryIds;
@@ -227,21 +229,27 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
         );
       }
     }));
-    return { contents: resolvedContents, countryLabels, genreLabels };
+    return { contents: resolvedContents, countryLabels, genreLabels, sourceRecordsById };
   }
 
   return Object.freeze({
     async listItems(filter) {
-      const { contents, countryLabels, genreLabels } = await loadContents();
+      const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents();
       return filterCatalogItems(contents, filter)
-        .map((content) => toPublicCatalogDto({ content }, countryLabels ? { countryLabels, genreLabels } : undefined))
+        .map((content) => toPublicCatalogDto({
+          content,
+          sourceRecord: sourceRecordsById.get(content.id),
+        }, countryLabels ? { countryLabels, genreLabels } : undefined))
         .filter(Boolean);
     },
 
     async listCategoryItems(category) {
-      const { contents, countryLabels, genreLabels } = await loadContents();
+      const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents();
       return getCategoryItems(contents, category)
-        .map((content) => toPublicCatalogDto({ content }, countryLabels ? { countryLabels, genreLabels } : undefined))
+        .map((content) => toPublicCatalogDto({
+          content,
+          sourceRecord: sourceRecordsById.get(content.id),
+        }, countryLabels ? { countryLabels, genreLabels } : undefined))
         .filter(Boolean);
     },
 
