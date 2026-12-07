@@ -53,6 +53,16 @@ function createFirestoreCatalogAuditReader({ firestore, collection = DEFAULT_COL
   }
 
   return Object.freeze({
+    async checkAccess() {
+      try {
+        await firestore.collection(collection).doc('__health_check__').get();
+        return true;
+      } catch {
+        const unavailable = new Error('Catalog audit history is unavailable.');
+        unavailable.code = 'AUDIT_HISTORY_UNAVAILABLE';
+        throw unavailable;
+      }
+    },
     async list({ page: pageValue, pageSize: pageSizeValue } = {}) {
       let page;
       let pageSize;
