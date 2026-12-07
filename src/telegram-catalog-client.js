@@ -140,6 +140,44 @@ function createTelegramCatalogClient({
     return Object.freeze(items.map(toLegacyCatalogRecord));
   }
 
+  async function checkAccess() {
+    const url = new URL(normalizedBaseUrl + '/health/ready');
+    let response;
+    try {
+      response = await fetchImpl(url.toString(), {
+        method: 'GET',
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      throw Object.assign(new Error('Catalog API is unavailable.'), {
+        code: 'CATALOG_API_UNAVAILABLE',
+      });
+    }
+
+    if (!response.ok) {
+      throw Object.assign(new Error('Catalog API is not ready.'), {
+        code: 'CATALOG_API_NOT_READY',
+        status: response.status,
+      });
+    }
+
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      throw Object.assign(new Error('Catalog API returned invalid readiness data.'), {
+        code: 'CATALOG_API_INVALID_RESPONSE',
+      });
+    }
+    if (!body || body.status !== 'ready') {
+      throw Object.assign(new Error('Catalog API is not ready.'), {
+        code: 'CATALOG_API_NOT_READY',
+      });
+    }
+    return true;
+  }
+
   async function getRandomItem({ kind, origin } = {}) {
     if (!['movie', 'series'].includes(kind)) {
       throw new TypeError('A valid catalog content kind is required.');
@@ -166,6 +204,7 @@ function createTelegramCatalogClient({
   }
 
   return Object.freeze({
+    checkAccess,
     listItems,
     getRandomItem,
     listMovies(options = {}) {
