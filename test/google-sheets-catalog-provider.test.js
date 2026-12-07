@@ -550,7 +550,7 @@ test('legacy rows remain mappable without country and internal Telegram IDs stay
     }),
   });
   const items = await adapter.listItems();
-  assert.deepEqual(items, [{ id: 'movie:legacy-movie', kind: 'movie', title: 'فیلم قدیمی ساختگی' }]);
+  assert.deepEqual(items, [{ id: 'movie:legacy-movie', kind: 'movie', title: 'فیلم قدیمی ساختگی', systemCode: 'legacy-movie' }]);
   assert.equal(JSON.stringify(items).includes('synthetic-file-id'), false);
   assert.deepEqual(await adapter.listCategoryItems(
     categories.find((category) => category.slug === 'iranian-movies'),
