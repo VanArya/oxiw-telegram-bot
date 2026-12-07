@@ -45,6 +45,18 @@ function createFirestore(documents) {
   };
 }
 
+test('checks audit collection access with a single document read', async () => {
+  const calls = [];
+  const firestore = {
+    collection(name) {
+      return { doc(id) { return { async get() { calls.push([name, id]); return { exists: false }; } }; } };
+    },
+  };
+  const reader = createFirestoreCatalogAuditReader({ firestore });
+  assert.equal(await reader.checkAccess(), true);
+  assert.deepEqual(calls, [['catalogAuditEvents', '__health_check__']]);
+});
+
 test('lists paginated catalog audit events with an explicit safe projection', async () => {
   const ids = [
     '00000000-0000-4000-8000-000000000001',
