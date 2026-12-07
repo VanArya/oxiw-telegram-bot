@@ -1,0 +1,59 @@
+name: Temporary OXIW live smoke
+
+on:
+  push:
+    branches:
+      - smoke/live-health-2026-12-07
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check public live, readiness and catalog routes
+        run: |
+          node <<'NODE'
+          const checks = [
+            { name: 'catalog.live', url: 'https://oxiw-catalog-core.onrender.com/health/live', status: 'live' },
+            { name: 'catalog.ready', url: 'https://oxiw-catalog-core.onrender.com/health/ready', status: 'ready' },
+            { name: 'catalog.items', url: 'https://oxiw-catalog-core.onrender.com/api/v1/catalog/items?page=1&pageSize=1', data: true },
+            { name: 'catalog.admin', url: 'https://oxiw-catalog-core.onrender.com/admin/', coop: 'same-origin-allow-popups' },
+            { name: 'main.live', url: 'https://oxiw-telegram-bot.onrender.com/health/live', status: 'live' },
+            { name: 'main.ready', url: 'https://oxiw-telegram-bot.onrender.com/health/ready', status: 'ready' },
+            { name: 'download.live', url: 'https://oxiw-download-bot.onrender.com/health/live', status: 'live' },
+            { name: 'download.ready', url: 'https://oxiw-download-bot.onrender.com/health/ready', status: 'ready' },
+          ];
+
+          async function check(item) {
+            const response = await fetch(item.url, {
+              headers: { accept: 'application/json' },
+              signal: AbortSignal.timeout(90000),
+            });
+            const raw = await response.text();
+            let body = null;
+            try { body = JSON.parse(raw); } catch { /* HTML admin page */ }
+            const result = {
+              name: item.name,
+              httpStatus: response.status,
+              bodyStatus: body?.status || null,
+              hasCatalogData: Array.isArray(body?.data),
+              coop: response.headers.get('cross-origin-opener-policy'),
+            };
+            console.log('SMOKE_RESULT', JSON.stringify(result));
+            if (!response.ok) throw new Error(`${item.name}: HTTP ${response.status}`);
+            if (item.status && body?.status !== item.status) throw new Error(`${item.name}: unexpected readiness status`);
+            if (item.data && !Array.isArray(body?.data)) throw new Error(`${item.name}: missing data array`);
+            if (item.coop && result.coop !== item.coop) throw new Error(`${item.name}: COOP header mismatch`);
+          }
+
+          Promise.all(checks.map(check)).catch((error) => {
+            console.error('SMOKE_FAILED', error.name);
+            process.exitCode = 1;
+          });
+          NODE
