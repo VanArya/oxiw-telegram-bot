@@ -6,6 +6,13 @@ const movieHeaders = [
   'سال',
   'کشور سازنده',
   'وضعیت انتشار',
+  'بازیگران',
+  'خلاصه داستان',
+  'زبان',
+  'لینک تریلر',
+  'پوستر فیلم',
+  'شناسه URL',
+  'امتیاز',
   'پیشنهادی',
   'Telegram File ID',
 ];
@@ -29,19 +36,19 @@ const sheets = {
   'سینمایی': {
     headers: movieHeaders,
     rows: [
-      ['fixture-movie-ir', 'فیلم ایرانی ساختگی', '2020', 'IR', 'published', '', 'fake-file-movie'],
-      ['fixture-movie-us', 'فیلم خارجی ساختگی', '2021', 'US', 'published', 'پیشنهادی', 'fake-file-us'],
-      ['fixture-movie-unknown-country', 'فیلم با کشور نامعلوم', '2022', '', 'published', '', 'fake-file-unknown'],
-      ['fixture-movie-invalid-country', 'فیلم کشور نامعتبر', '2023', 'IR|ZZ', 'published', '', 'fake-file-invalid'],
-      ['fixture-movie-draft', 'فیلم پیش‌نویس', '2024', 'IR', 'draft', '', 'fake-file-draft'],
-      ['fixture-movie-unknown-status', 'فیلم وضعیت نامعلوم', '2024', 'IR', 'pending', '', 'fake-file-pending'],
+      ['fixture-movie-ir', 'فیلم ایرانی ساختگی', '2020', 'IR', 'published', '', '', 'فارسی', '', '', 'fixture-movie-ir', '7.0', 'خیر', 'fake-file-movie'],
+      ['fixture-movie-us', 'فیلم خارجی ساختگی', '2021', 'US', 'published', 'بازیگر نمونه', 'خلاصه نمونه', 'English', 'https://example.test/trailer', 'https://example.test/poster.jpg', 'fixture-movie-us', '8.1', 'بله', 'fake-file-us'],
+      ['fixture-movie-unknown-country', 'فیلم با کشور نامعلوم', '2022', '', 'published', '', '', '', '', '', 'fixture-movie-unknown-country', '', 'خیر', 'fake-file-unknown'],
+      ['fixture-movie-invalid-country', 'فیلم کشور نامعتبر', '2023', 'IR|ZZ', 'published', '', '', '', '', '', 'fixture-movie-invalid-country', '', 'خیر', 'fake-file-invalid'],
+      ['fixture-movie-draft', 'فیلم پیش‌نویس', '2024', 'IR', 'draft', '', '', '', '', '', 'fixture-movie-draft', '', 'خیر', 'fake-file-draft'],
+      ['fixture-movie-unknown-status', 'فیلم وضعیت نامعلوم', '2024', 'IR', 'pending', '', '', '', '', '', 'fixture-movie-unknown-status', '', 'خیر', 'fake-file-pending'],
     ],
   },
   'سریال': {
     headers: seriesHeaders,
     rows: [
-      ['fixture-series-ir', 'سریال ایرانی ساختگی', '2018', '2022', '۲ فصل، ۱۸ قسمت', 'IR', 'published', '', 'fake-file-series'],
-      ['fixture-series-us', 'سریال خارجی ساختگی', '2019', '2021', '۳ فصل، ۲۴ قسمت', 'US', 'published', 'پیشنهادی', 'fake-file-series-us'],
+      ['fixture-series-ir', 'سریال ایرانی ساختگی', '2018', '2022', '۲ فصل، ۱۸ قسمت', 'IR', 'published', '', '', 'فارسی', '', '', 'fixture-series-ir', '7.5', 'خیر', 'fake-file-series'],
+      ['fixture-series-us', 'سریال خارجی ساختگی', '2019', '2021', '۳ فصل، ۲۴ قسمت', 'US', 'published', 'بازیگر سریال', 'خلاصه سریال', 'English', 'https://example.test/series-trailer', 'https://example.test/series-poster.jpg', 'fixture-series-us', '8.4', 'بله', 'fake-file-series-us'],
     ],
   },
 };
