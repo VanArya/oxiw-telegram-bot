@@ -273,6 +273,7 @@ test('Firestore-backed adapter returns a public DTO without metadata internals',
     id: iranianMovieId,
     kind: 'movie',
     title: 'فیلم ساختگی',
+    systemCode: 'sample-1',
     countries: [{ id: 'IR', labelFa: 'ایران' }],
   }]);
   const serialized = JSON.stringify(items);
