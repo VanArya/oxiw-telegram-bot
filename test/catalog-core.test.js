@@ -91,6 +91,22 @@ test('public visibility requires independent approved and published states', () 
   assert.equal(findPublishedItem(variants, 'legacy-status'), null);
 });
 
+test('suggested filter accepts only boolean equality', () => {
+  const variants = [
+    { id: 'suggested', kind: 'movie', suggested: true, approvalStatus: 'approved', publicationStatus: 'published' },
+    { id: 'not-suggested', kind: 'movie', suggested: false, approvalStatus: 'approved', publicationStatus: 'published' },
+    { id: 'missing-suggested', kind: 'movie', approvalStatus: 'approved', publicationStatus: 'published' },
+  ];
+  assert.deepEqual(
+    filterCatalogItems(variants, { field: 'suggested', op: 'eq', value: true }).map(({ id }) => id),
+    ['suggested'],
+  );
+  assert.throws(
+    () => filterCatalogItems(variants, { field: 'suggested', op: 'eq', value: 'true' }),
+    /Invalid suggested condition/,
+  );
+});
+
 test('unsupported fields are rejected', () => {
   assert.throws(
     () => filterCatalogItems(items, { field: 'telegramFileId', op: 'eq', value: 'x' }),
