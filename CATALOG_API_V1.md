@@ -252,3 +252,20 @@ API مدیریتی عملیاتی ETag را به expectedVersion تبدیل می
 `GET /api/v1/admin/catalog/audit?page=...&pageSize=...` فقط رخدادهای `catalogAuditEvents` را با projection allowlist و صفحه‌بندی می‌خواند. رخدادهای provisioning نقش از این API جدا هستند. Endpointهای قبلی ETag، role-policy و تراکنش‌های write را حفظ می‌کنند؛ UI مجوز را فقط برای UX می‌خواند و backend همچنان روی هر درخواست آن را اعمال می‌کند.
 
 پنل از Firebase Web SDK برای ورود Google و ارسال Bearer ID Token استفاده می‌کند؛ token را برنامه در URL، log، `localStorage` یا `sessionStorage` ذخیره نمی‌کند. Bootstrap مدیر اول و اعطای نقش از UI در دسترس نیست. صفحهٔ پیکربندی ناقص را کنترل‌شده نشان می‌دهد؛ deployment و Firebase Authorized domains باید توسط مالک در میزبان واقعی تنظیم شوند. جزئیات UI و مراحل میزبانی در `docs/ADMIN_WEB_PANEL.md` است.
+
+
+## Health endpoints
+
+### GET /health/live
+
+- پاسخ `200 { "status": "live" }` در صورت فعال‌بودن process HTTP.
+- فقط liveness فرایند را بررسی می‌کند و دسترسی به Google Sheets یا Firestore را تضمین نمی‌کند.
+
+### GET /health/ready
+
+- در صورت موفقیت همهٔ probeها، پاسخ `200 { "status": "ready" }` می‌دهد؛ در غیر این صورت پاسخ `503 { "status": "not_ready" }`.
+- probeها read-only و محدود هستند: خواندن یک سلول از Sheet کاتالوگ، خواندن یک شناسهٔ آزمایشی از مخزن Metadata، خواندن یک شناسه از مخزن Metadata قابل‌نوشتن و بررسی دسترسی خواندن به مجموعهٔ Audit.
+- این endpoint جزئیات داخلی خطا یا اطلاعات Secret را در پاسخ عمومی افشا نمی‌کند.
+- آماده‌بودن، دسترسی خواندن به وابستگی‌های اصلی و پیکربندی مسیرهای احراز هویت مدیریتی را تأیید می‌کند؛ جایگزین تست مجوز نوشتن، عملیات مالی یا آزمون End-to-End نیست.
+
+**تنظیم Render:** برای Health Check خود Render از `/health/live` استفاده شود. `/health/ready` برای مانیتورینگ وابستگی‌هاست و تا رفع خطای IAM باید بتواند `503 not_ready` برگرداند؛ استفاده از آن به‌عنوان Health Check استقرار می‌تواند Deploy را ناموفق کند.
