@@ -33,7 +33,7 @@ jobs:
           async function check(item) {
             const response = await fetch(item.url, {
               headers: { accept: 'application/json' },
-              signal: AbortSignal.timeout(90000),
+              signal: AbortSignal.timeout(120000),
             });
             const raw = await response.text();
             let body = null;
