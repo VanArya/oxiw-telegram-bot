@@ -8,6 +8,7 @@ const { getPaymentDetails, formatCardNumber } = require("./src/payment-config");
 const { createTelegramCatalogClient } = require("./src/telegram-catalog-client");
 const { generateDownloadToken } = require("./src/download-token");
 const { isPrivateTelegramChat } = require("./src/telegram-chat-scope");
+const { createExpiringMap } = require("./src/expiring-map");
 
 const catalogClient = createTelegramCatalogClient({
   baseUrl: process.env.CATALOG_API_BASE_URL || "https://oxiw-catalog-core.onrender.com"
@@ -97,7 +98,8 @@ function isAdmin(chatId) {
    وضعیت کاربران
 ========================= */
 
-const userStates = new Map();
+// Per-user conversational state is ephemeral; expire idle sessions and cap memory use.
+const userStates = createExpiringMap({ ttlMs: 30 * 60 * 1000, maxEntries: 2000 });
 const paymentApprovalLocks = new Set();
 const paymentRejectionLocks = new Set();
 
