@@ -57,18 +57,29 @@ app.get("/health/ready", async (req, res) => {
     return res.status(503).json({ status: "not_ready" });
   }
 
+  let sheets;
   try {
-    const [sheets] = await Promise.all([
-      getGoogleSheets(),
-      paymentApprovalStore.checkAccess()
-    ]);
+    sheets = await getGoogleSheets();
+  } catch (error) {
+    logSafeError(console, "Bot readiness check failed", error, { stage: "google_sheets_client" });
+    return res.status(503).json({ status: "not_ready" });
+  }
+
+  try {
+    await paymentApprovalStore.checkAccess();
+  } catch (error) {
+    logSafeError(console, "Bot readiness check failed", error, { stage: "firestore_access" });
+    return res.status(503).json({ status: "not_ready" });
+  }
+
+  try {
     await sheets.spreadsheets.get({
       spreadsheetId: SPREADSHEET_ID,
       fields: "spreadsheetId"
     });
     return res.status(200).json({ status: "ready" });
   } catch (error) {
-    logSafeError(console, "Bot readiness check failed", error);
+    logSafeError(console, "Bot readiness check failed", error, { stage: "spreadsheet_read" });
     return res.status(503).json({ status: "not_ready" });
   }
 });
