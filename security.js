@@ -53,7 +53,7 @@ function registerTelegramWebhook(app, express, secret, handler) {
   app.post("/telegram", handler);
 }
 
-function logSafeError(logger, event, error) {
+function logSafeError(logger, event, error, context = {}) {
   const name =
     typeof error?.name === "string" &&
     /^[A-Za-z][A-Za-z0-9]*Error$/.test(error.name)
@@ -62,8 +62,15 @@ function logSafeError(logger, event, error) {
 
   const details = { name };
 
-  if (Number.isInteger(error?.code)) {
+  if (Number.isInteger(error?.code) && error.code >= 0 && error.code <= 16) {
     details.code = error.code;
+  }
+
+  if (
+    typeof context.stage === "string" &&
+    /^[a-z0-9_-]{1,60}$/i.test(context.stage)
+  ) {
+    details.stage = context.stage;
   }
 
   logger.error(event, details);
