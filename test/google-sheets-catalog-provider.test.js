@@ -88,7 +88,19 @@ test('reads headers and rows for both approved sheets using dynamic values.get a
   });
   assert.deepEqual(calls.map(({ range }) => range), ["'سینمایی'", "'سریال'"]);
   assert.equal(calls.every((call) => call.spreadsheetId === spreadsheetIdFixture), true);
-  assert.deepEqual(Object.keys(provider), ['readSheet', 'readValues', 'updateValues', 'appendValues', 'updateCatalogRow', 'deleteCatalogRow', 'deleteSeriesWithEpisodes', 'updateSeriesEpisodeRow', 'deleteSeriesEpisodeRow', 'deleteSeriesSeasonRows', 'getSheetSchema', 'createCatalogRow', 'createSeriesEpisodeRow']);
+  assert.deepEqual(Object.keys(provider), ['checkAccess', 'readSheet', 'readValues', 'updateValues', 'appendValues', 'updateCatalogRow', 'deleteCatalogRow', 'deleteSeriesWithEpisodes', 'updateSeriesEpisodeRow', 'deleteSeriesEpisodeRow', 'deleteSeriesSeasonRows', 'getSheetSchema', 'createCatalogRow', 'createSeriesEpisodeRow']);
+});
+
+test('checks Sheets access with a single-cell read instead of scanning catalog rows', async () => {
+  const calls = [];
+  const provider = createGoogleSheetsCatalogProvider({
+    sheetsClient: mockSheetsClient({ "'سینمایی'!A1": [['کد سیستم']] }, calls),
+    spreadsheetId: spreadsheetIdFixture,
+  });
+
+  assert.equal(await provider.checkAccess(), true);
+  assert.deepEqual(calls.map(({ range }) => range), ["'سینمایی'!A1"]);
+  assert.equal(calls[0].spreadsheetId, spreadsheetIdFixture);
 });
 
 test('normalizes whitespace and Unicode in live sheet header labels', async () => {
