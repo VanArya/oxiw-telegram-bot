@@ -189,14 +189,26 @@ async function createOperationalCatalogRuntime({
 
   let runtime;
   let runtimeForReadiness;
-  const operationalReadiness = readinessCheck || (async () => Object.freeze({
-    // Client construction and ADC acquisition happen before this callback. This
-    // is an initialization check, not a live permission probe.
-    sheetSource: Boolean(runtimeForReadiness?.provider),
-    metadataStore: Boolean(runtimeForReadiness?.metadataProvider),
-    writableStore: Boolean(runtimeForReadiness?.writableProvider),
-    auditSink: Boolean(runtimeForReadiness?.auditEventSink),
-  }));
+  const operationalReadiness = readinessCheck || (async () => {
+    const runtime = runtimeForReadiness;
+    if (!runtime) {
+      return Object.freeze({ sheetSource: false, metadataStore: false, writableStore: false, auditSink: false });
+    }
+    // Read-only, bounded probes verify real dependency access without scanning
+    // catalog rows or writing sentinel documents.
+    const results = await Promise.allSettled([
+      runtime.provider.checkAccess(),
+      runtime.metadataProvider.getContentMetadata('movie:health-probe'),
+      runtime.writableProvider.getContentMetadataWithVersion('movie:health-probe'),
+      runtime.auditReader.checkAccess(),
+    ]);
+    return Object.freeze({
+      sheetSource: results[0].status === 'fulfilled',
+      metadataStore: results[1].status === 'fulfilled',
+      writableStore: results[2].status === 'fulfilled',
+      auditSink: results[3].status === 'fulfilled',
+    });
+  });
   try {
     runtime = await createCatalogRuntime({
       env: {
