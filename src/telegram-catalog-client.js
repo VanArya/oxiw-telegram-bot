@@ -63,12 +63,16 @@ function toLegacyCatalogRecord(item) {
 function createTelegramCatalogClient({
   baseUrl = process.env.CATALOG_API_BASE_URL || DEFAULT_CATALOG_API_BASE_URL,
   fetchImpl = globalThis.fetch,
+  randomFn = Math.random,
 } = {}) {
   if (typeof baseUrl !== 'string' || !/^https?:\/\//i.test(baseUrl)) {
     throw new TypeError('A valid Catalog API base URL is required.');
   }
   if (typeof fetchImpl !== 'function') {
     throw new TypeError('A fetch implementation is required.');
+  }
+  if (typeof randomFn !== 'function') {
+    throw new TypeError('A random number generator is required.');
   }
 
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
@@ -136,8 +140,34 @@ function createTelegramCatalogClient({
     return Object.freeze(items.map(toLegacyCatalogRecord));
   }
 
+  async function getRandomItem({ kind, origin } = {}) {
+    if (!['movie', 'series'].includes(kind)) {
+      throw new TypeError('A valid catalog content kind is required.');
+    }
+    if (origin !== undefined && !['iranian', 'foreign'].includes(origin)) {
+      throw new TypeError('Invalid catalog origin filter.');
+    }
+
+    const first = await fetchPage({ kind, origin, page: 1 });
+    const total = Number(first.meta.total);
+    if (total === 0) return null;
+
+    const available = Math.min(total, PAGE_SIZE * MAX_PAGES);
+    const sample = Number(randomFn());
+    if (!Number.isFinite(sample) || sample < 0 || sample >= 1) {
+      throw new TypeError('Random number generator must return a value in [0, 1).');
+    }
+
+    const index = Math.min(available - 1, Math.floor(sample * available));
+    const page = Math.floor(index / PAGE_SIZE) + 1;
+    const pageResult = page === 1 ? first : await fetchPage({ kind, origin, page });
+    const item = pageResult.data[index % PAGE_SIZE];
+    return item ? toLegacyCatalogRecord(item) : null;
+  }
+
   return Object.freeze({
     listItems,
+    getRandomItem,
     listMovies(options = {}) {
       return listItems({ ...options, kind: 'movie' });
     },
