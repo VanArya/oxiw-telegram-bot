@@ -108,6 +108,57 @@ test('rejects invalid and not-yet-supported filters without running them', async
   });
 });
 
+test('projects allowlisted source metadata without exposing Telegram file IDs', async () => {
+  const baseProvider = createFixtureProvider();
+  const extraHeaders = [
+    'بازیگران', 'خلاصه داستان', 'زبان', 'لینک تریلر',
+    'پوستر فیلم', 'شناسه URL', 'امتیاز', 'پیشنهادی',
+  ];
+  const provider = {
+    async readSheet(sheetName) {
+      const snapshot = await baseProvider.readSheet(sheetName);
+      const codeHeader = sheetName === 'سینمایی' ? 'کد سیستم' : 'کد سریال';
+      const codeIndex = snapshot.headers.indexOf(codeHeader);
+      return {
+        headers: [...snapshot.headers, ...extraHeaders],
+        rows: snapshot.rows.map((row) => {
+          const isTarget = String(row[codeIndex] || '') === 'fixture-movie-ir';
+          return [
+            ...row,
+            ...(isTarget ? [
+              'بازیگر نمونه',
+              'خلاصه داستان نمونه',
+              'فارسی',
+              'https://example.test/trailer',
+              'https://example.test/poster.webp',
+              'film-sample',
+              '8.6',
+              'بله',
+            ] : ['', '', '', '', '', '', '', '']),
+          ];
+        }),
+      };
+    },
+  };
+
+  await withApiServer({ ...options(), provider }, async (baseUrl) => {
+    const result = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=فیلم%20ایرانی`);
+    assert.equal(result.response.status, 200);
+    const item = result.body.data.find((entry) => entry.id === 'movie:fixture-movie-ir');
+    assert.ok(item);
+    assert.equal(item.systemCode, 'fixture-movie-ir');
+    assert.equal(item.actors, 'بازیگر نمونه');
+    assert.equal(item.summary, 'خلاصه داستان نمونه');
+    assert.equal(item.language, 'فارسی');
+    assert.equal(item.trailerUrl, 'https://example.test/trailer');
+    assert.equal(item.posterUrl, 'https://example.test/poster.webp');
+    assert.equal(item.urlId, 'film-sample');
+    assert.equal(item.rating, 8.6);
+    assert.equal(item.suggested, true);
+    assert.equal(JSON.stringify(result.body).includes('fake-file-movie'), false);
+  });
+});
+
 test('sorts public catalog results by rating with missing ratings last', async () => {
   const baseProvider = createFixtureProvider();
   const ratings = {
