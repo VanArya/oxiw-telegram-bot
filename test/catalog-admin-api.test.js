@@ -598,6 +598,7 @@ test('metadata approval and publication are separate and only their approved/pub
       id: contentId,
       kind: 'movie',
       title: 'فیلم آزمایشی',
+      systemCode: 'admin-fixture-1',
       countries: [{ id: 'IR', labelFa: 'ایران' }],
       genres: [],
     }]);

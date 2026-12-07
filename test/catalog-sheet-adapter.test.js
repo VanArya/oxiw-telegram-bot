@@ -186,7 +186,7 @@ test('a replacement provider works without changing the Core or adapter', async 
     }),
   ).listItems();
   assert.equal(calls, 2);
-  assert.deepEqual(result, [{ id: 'movie:replacement-movie', kind: 'movie', title: 'فیلم منبع جایگزین' }]);
+  assert.deepEqual(result, [{ id: 'movie:replacement-movie', kind: 'movie', title: 'فیلم منبع جایگزین', systemCode: 'replacement-movie' }]);
 });
 
 test('provider contract is checked when the adapter is created', () => {

@@ -137,8 +137,8 @@ function normalizeSearchText(value) {
 }
 
 // Search runs after the provider has projected only public catalog DTOs.
-// It is deliberately title-only; internal source codes and file identifiers
-// are not part of the public search surface.
+// Only public title, system code, and actor metadata are searchable; source rows
+// and Telegram file identifiers are never part of the public search surface.
 function searchCatalogItems(items, query) {
   if (!Array.isArray(items)) throw new TypeError('Items must be an array.');
   if (typeof query !== 'string' || query.trim() === '' || query.length > 100) {
@@ -146,9 +146,12 @@ function searchCatalogItems(items, query) {
   }
   const normalizedQuery = normalizeSearchText(query);
   if (!normalizedQuery) throw new TypeError('Search query is invalid.');
-  return items.filter((item) =>
-    item && typeof item.title === 'string' &&
-    normalizeSearchText(item.title).includes(normalizedQuery));
+  return items.filter((item) => {
+    if (!item || typeof item !== 'object') return false;
+    return [item.title, item.systemCode, item.actors]
+      .some((field) => typeof field === 'string' &&
+        normalizeSearchText(field).includes(normalizedQuery));
+  });
 }
 
 function isPubliclyVisible(item) {

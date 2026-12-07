@@ -18,7 +18,7 @@ const BASE_PATH = '/api/v1/catalog';
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const ALLOWED_QUERY_KEYS = new Set([
-  'kind', 'countryId', 'origin', 'genreId', 'category', 'q', 'year', 'page', 'pageSize',
+  'kind', 'countryId', 'origin', 'genreId', 'category', 'q', 'year', 'sort', 'page', 'pageSize',
 ]);
 
 class ApiError extends Error {
@@ -136,6 +136,12 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
     filters.push({ field: 'genreIds', op: 'contains', value: values.genreId });
     filtersApplied.genreId = values.genreId;
   }
+  if (values.sort !== undefined) {
+    if (values.sort !== 'rating_desc') {
+      throw new ApiError(400, 'INVALID_FILTER', 'مرتب‌سازی پشتیبانی نمی‌شود.');
+    }
+    filtersApplied.sort = values.sort;
+  }
   if (values.year !== undefined) {
     if (values.kind === 'series') {
       throw new ApiError(400, 'INVALID_FILTER', 'فیلتر year فقط برای فیلم سینمایی پشتیبانی می‌شود.');
@@ -155,6 +161,7 @@ function parseListQuery(searchParams, { countryTerms, genreTerms, categories, me
     filter: filters.length === 0 ? undefined : { all: filters },
     query,
     filtersApplied,
+    sort: values.sort,
     page: positiveInteger(values.page, 'page', 1),
     pageSize: positiveInteger(values.pageSize, 'pageSize', DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE),
   };
@@ -220,7 +227,19 @@ function createCatalogApi({
       const items = selectedCategory
         ? await adapter.listCategoryItems(selectedCategory)
         : await adapter.listItems(parsed.filter);
-      const matchedItems = parsed.query === undefined ? items : searchCatalogItems(items, parsed.query);
+      let matchedItems = parsed.query === undefined ? items : searchCatalogItems(items, parsed.query);
+      if (parsed.sort === 'rating_desc') {
+        matchedItems = matchedItems.slice().sort((left, right) => {
+          const leftRating = Number.isFinite(left.rating) ? left.rating : null;
+          const rightRating = Number.isFinite(right.rating) ? right.rating : null;
+          if (leftRating === null && rightRating !== null) return 1;
+          if (rightRating === null && leftRating !== null) return -1;
+          if (leftRating !== null && rightRating !== null && leftRating !== rightRating) {
+            return rightRating - leftRating;
+          }
+          return String(left.id).localeCompare(String(right.id));
+        });
+      }
       const start = (parsed.page - 1) * parsed.pageSize;
       if (!Number.isSafeInteger(start)) {
         throw new ApiError(400, 'INVALID_PAGINATION', 'محدودهٔ صفحه‌بندی معتبر نیست.');

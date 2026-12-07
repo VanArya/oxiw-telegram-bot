@@ -108,6 +108,108 @@ test('rejects invalid and not-yet-supported filters without running them', async
   });
 });
 
+test('projects allowlisted source metadata without exposing Telegram file IDs', async () => {
+  const baseProvider = createFixtureProvider();
+  const extraHeaders = [
+    'بازیگران', 'خلاصه داستان', 'زبان', 'لینک تریلر',
+    'پوستر فیلم', 'شناسه URL', 'امتیاز', 'پیشنهادی',
+  ];
+  const provider = {
+    async readSheet(sheetName) {
+      const snapshot = await baseProvider.readSheet(sheetName);
+      const codeHeader = sheetName === 'سینمایی' ? 'کد سیستم' : 'کد سریال';
+      const codeIndex = snapshot.headers.indexOf(codeHeader);
+      return {
+        headers: [...snapshot.headers, ...extraHeaders],
+        rows: snapshot.rows.map((row) => {
+          const isTarget = String(row[codeIndex] || '') === 'fixture-movie-ir';
+          return [
+            ...row,
+            ...(isTarget ? [
+              'بازیگر نمونه',
+              'خلاصه داستان نمونه',
+              'فارسی',
+              'https://example.test/trailer',
+              'https://example.test/poster.webp',
+              'film-sample',
+              '8.6',
+              'بله',
+            ] : ['', '', '', '', '', '', '', '']),
+          ];
+        }),
+      };
+    },
+  };
+
+  await withApiServer({ ...options(), provider }, async (baseUrl) => {
+    const result = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=فیلم%20ایرانی`);
+    assert.equal(result.response.status, 200);
+    const item = result.body.data.find((entry) => entry.id === 'movie:fixture-movie-ir');
+    assert.ok(item);
+    assert.equal(item.systemCode, 'fixture-movie-ir');
+    assert.equal(item.actors, 'بازیگر نمونه');
+    assert.equal(item.summary, 'خلاصه داستان نمونه');
+    assert.equal(item.language, 'فارسی');
+    assert.equal(item.trailerUrl, 'https://example.test/trailer');
+    assert.equal(item.posterUrl, 'https://example.test/poster.webp');
+    assert.equal(item.urlId, 'film-sample');
+    assert.equal(item.rating, 8.6);
+    assert.equal(item.suggested, true);
+
+    const codeSearch = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=fixture-movie-ir`);
+    assert.deepEqual(codeSearch.body.data.map((entry) => entry.id), ['movie:fixture-movie-ir']);
+
+    const actorSearch = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=بازیگر%20نمونه`);
+    assert.deepEqual(actorSearch.body.data.map((entry) => entry.id), ['movie:fixture-movie-ir']);
+
+    assert.equal(JSON.stringify(result.body).includes('fake-file-movie'), false);
+  });
+});
+
+test('sorts public catalog results by rating with missing ratings last', async () => {
+  const baseProvider = createFixtureProvider();
+  const ratings = {
+    'fixture-movie-ir': '7.5',
+    'fixture-movie-us': '9.0',
+    'fixture-movie-unknown-country': '8.5',
+    'fixture-movie-invalid-country': '8.5',
+    'fixture-series-ir': '9.5',
+    'fixture-series-us': '8.5',
+  };
+  const provider = {
+    async readSheet(sheetName) {
+      const snapshot = await baseProvider.readSheet(sheetName);
+      const codeHeader = sheetName === 'سینمایی' ? 'کد سیستم' : 'کد سریال';
+      const codeIndex = snapshot.headers.indexOf(codeHeader);
+      return {
+        headers: [...snapshot.headers, 'امتیاز'],
+        rows: snapshot.rows.map((row) => [
+          ...row,
+          ratings[String(row[codeIndex] || '')] || '',
+        ]),
+      };
+    },
+  };
+
+  await withApiServer({ ...options(), provider }, async (baseUrl) => {
+    const result = await jsonResponse(`${baseUrl}/api/v1/catalog/items?sort=rating_desc&page=1&pageSize=10`);
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(result.body.data.map((item) => item.id), [
+      'series:fixture-series-ir',
+      'movie:fixture-movie-us',
+      'movie:fixture-movie-invalid-country',
+      'movie:fixture-movie-unknown-country',
+      'series:fixture-series-us',
+      'movie:fixture-movie-ir',
+    ]);
+    assert.deepEqual(result.body.meta.filtersApplied, { sort: 'rating_desc' });
+
+    const unsupported = await jsonResponse(`${baseUrl}/api/v1/catalog/items?sort=popular`);
+    assert.equal(unsupported.response.status, 400);
+    assert.equal(unsupported.body.error.code, 'INVALID_FILTER');
+  });
+});
+
 test('validates pagination and caps page size', async () => {
   await withApiServer(options(), async (baseUrl) => {
     const invalid = await jsonResponse(`${baseUrl}/api/v1/catalog/items?page=0`);
