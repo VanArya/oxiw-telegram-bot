@@ -1,6 +1,8 @@
 # Catalog API v1 — قرارداد پیاده‌سازی‌شده
 
-وضعیت در 2026-11-26: سرویس Catalog Core روی Render با شاخه feature/catalog-admin-panel و commit e31b132080c0983028b7c73657a7462c9a7cc9bd مستقر است و process آن با موفقیت بالا می‌آید. GitHub Actions روی Node.js 24 تعداد 335 تست را با صفر شکست گذرانده است. Runtime عملیاتی، providerهای Google Sheets و Firestore و Firebase Admin verifier/role provider را compose می‌کند. این شواهد، استقرار و startup را تأیید می‌کنند؛ اما به‌تنهایی دسترسی موفق به تمام داده‌های زنده، برابری فهرست عمومی با سرویس قبلی یا اجرای seed production را ثابت نمی‌کنند. اجرای seed کشورها و دسته‌ها روی Firestore production در این بررسی تأیید نشده است.
+وضعیت مبنا در 2026-11-26: سرویس Catalog Core روی Render با شاخه feature/catalog-admin-panel و commit e31b132080c0983028b7c73657a7462c9a7cc9bd مستقر بود و process آن با موفقیت بالا می‌آمد. GitHub Actions روی Node.js 24 تعداد 335 تست را با صفر شکست گذرانده بود. این پاراگراف سابقهٔ ممیزی اولیه است و وضعیت فعلی را توصیف نمی‌کند.
+
+آخرین بازبینی در 2026-12-07: جست‌وجوی عمومی `q`، نرمال‌سازی فارسی/عربی، جست‌وجوی title/systemCode/actors، مرتب‌سازی `rating_desc` و DTO عمومی allowlist‌شده در شاخهٔ فعال `feature/catalog-admin-panel` پیاده‌سازی و تست شده‌اند. Commit مستقرشدهٔ فعلی `b53c8b8466125800dbcfdefb2a98308bd12182c9` در Render وضعیت `live` دارد. وضعیت `live` استقرار را تأیید می‌کند، اما به‌تنهایی دسترسی موفق به تمام داده‌های زنده یا parity کامل با سامانهٔ قبلی را ثابت نمی‌کند.
 دامنه: خواندن کاتالوگ و دسته‌بندی‌های عمومی
 
 ## قواعد قرارداد
@@ -32,9 +34,10 @@
 | countryId | شناسهٔ ISO اختیاری از هفت کشور سازنده | فیلتر کشور مشخص |
 | origin | `iranian` یا `foreign` | ایرانی: فقط IR؛ خارجی: هرکدام از US، KR، JP، IN، EG، ES |
 | genreId | رشتهٔ taxonomy اختیاری | فقط با metadata provider و taxonomy ژانر فعال؛ در غیر این صورت `FILTER_NOT_READY` |
-| category | slug اختیاری | انتخاب یک دستهٔ فعال داده‌محور؛ با فیلترهای kind/countryId/genreId/year قابل ترکیب نیست |
-| q | رشتهٔ اختیاری | فعلاً رد می‌شود؛ جست‌وجوی عنوان و نرمال‌سازی فارسی پیاده‌سازی نشده |
+| category | slug اختیاری | انتخاب یک دستهٔ فعال داده‌محور؛ با فیلترهای kind/countryId/origin/genreId/year قابل ترکیب نیست |
+| q | رشتهٔ ۱ تا ۱۰۰ نویسهٔ اختیاری | جست‌وجوی زیررشته‌ای و بدون حساسیت به بزرگی/کوچکی؛ فقط روی `title`، `systemCode` و `actors`. نرمال‌سازی Unicode، ی/ک فارسی و عربی، ارقام فارسی/عربی، اعراب، کشیده، نیم‌فاصله و فاصله‌های اضافی انجام می‌شود |
 | year | عدد چهاررقمی اختیاری | تطبیق دقیق با `releaseYear`؛ فقط برای فیلم سینمایی |
+| sort | مقدار اختیاری `rating_desc` | مرتب‌سازی امتیاز از بیشترین به کمترین؛ بدون امتیازها در انتها و ترتیب پایدار بر اساس شناسه در امتیازهای برابر. مقدارهای دیگر رد می‌شوند |
 | page | عدد صحیح مثبت، پیش‌فرض 1 | شمارهٔ صفحه |
 | pageSize | عدد صحیح 1 تا 100، پیش‌فرض 20 | اندازهٔ صفحه |
 
@@ -47,7 +50,7 @@
 
 ### GET /api/v1/catalog/items/{contentId}
 
-جزئیات یک محتوای منتشرشده. برای series می‌تواند فصل‌ها و فهرست episodeها را برگرداند. مرجع خصوصی فایل و اطلاعات دانلود بازگردانده نمی‌شود.
+جزئیات یک محتوای منتشرشده را با همان DTO عمومی allowlist‌شده برمی‌گرداند. برای series، در صورت وجود، `seriesMetadata` شامل اطلاعات فصل/قسمت است. مرجع خصوصی فایل و اطلاعات دانلود بازگردانده نمی‌شود.
 
 ### GET /api/v1/catalog/categories
 
@@ -91,18 +94,20 @@ taxonomyهای فعال را برمی‌گرداند. کشور محتوا در s
 
 ## مدل‌های پاسخ پیشنهادی
 
-### ContentSummary
+### Public Content DTO
 
-- id
-- kind
-- title
-- countries: شناسه و label فارسی از taxonomy فعال؛ فقط برای شناسه‌های معتبر
-- genres: شناسه و label فارسی ژانر از taxonomy فعال؛ فقط در صورت تزریق metadata provider
-- genreIds
-- releaseYear، فقط پس از تأیید نگاشت
-- posterAssetId یا URL عمومی کنترل‌شده، فقط پس از تعریف سیاست asset
-- فقط محتوایی عمومی است که هم `approvalStatus=approved` و هم `publicationStatus=published` داشته باشد
-- این دو فیلد عملیاتی در DTO عمومی بازگردانده نمی‌شوند
+DTO عمومی فعلی فقط فیلدهای allowlist‌شدهٔ زیر را برمی‌گرداند:
+
+- `id`، `kind`، `title`
+- `systemCode` در صورت وجود کد معتبر منبع
+- `actors`، `summary`، `language`، `trailerUrl`، `posterUrl` و `urlId` در صورت وجود مقدار معتبر متنی
+- `rating` در صورت قابل‌تبدیل بودن به عدد متناهی
+- `suggested` در صورت وجود مقدار منبع قابل‌تفسیر
+- `releaseYear` فقط اگر عدد صحیح باشد
+- `countries` و `genres` به‌صورت آرایهٔ `{ id, labelFa }` فقط برای شناسه‌های معتبر
+- `seriesMetadata` برای سریال، فقط شامل فیلدهای موجود از میان `startYear`، `endYear`، `isOngoing` و `seasonsAndEpisodes`
+
+فیلدهای عملیاتی `approvalStatus` و `publicationStatus` در DTO عمومی بازگردانده نمی‌شوند؛ فقط محتوایی که هر دو شرط `approved` و `published` را دارد نمایش داده می‌شود. در حال حاضر endpoint جزئیات DTO جداگانه و گسترده‌تری از فهرست ارائه نمی‌کند.
 
 در schema فعلی شیت‌های «سینمایی» و «سریال» ستون کشور یا وضعیت انتشار ارائه نشده است و این شیت‌ها تغییر نمی‌کنند. کشور، category definitions، تأیید محتوا و انتشار عمومی از metadata store جداگانه با کلید Content ID می‌آیند. هیچ وضعیت قدیمی حدس زده نمی‌شود؛ تا وقتی رفتار عمومی سرویس فعلی با شواهد read-only تأیید و parity خروجی بررسی نشده، API جدید جایگزین آن نمی‌شود. وضعیت تأیید (`pending | approved | rejected | unknown`) و وضعیت انتشار (`draft | published | archived | unknown`) مستقل‌اند و هر دو باید صریحاً مقدار مجاز داشته باشند. ترکیب‌های دیگر، فیلدهای مفقود و metadata نامعتبر fail-closed می‌شوند. مقدار قدیمی `visibility=approved` یا `status=published` به‌تنهایی مجوز انتشار نیست.
 
@@ -138,7 +143,7 @@ taxonomyهای فعال را برمی‌گرداند. کشور محتوا در s
 
 `createCatalogApi({ provider, categories, metadataProvider })` یک Express app محلی می‌سازد و دو provider را به adapter موجود تزریق می‌کند. قرارداد محتوا همان `readSheet(sheetName) -> Promise<{ headers, rows }>` است؛ metadata با `getContentMetadata(contentId)`, `listCategories()` و `listTaxonomyTerms(type)` خوانده می‌شود. provider حافظه‌ای برای تست‌ها و نمونه‌های ساختگی آماده است؛ runtime عملیاتی از Google Sheets provider و Firestore metadata/writable provider استفاده می‌کند. سرویس این runtime روی Render مستقر است. تست‌های CI از fakeها استفاده می‌کنند و موفقیت startup به‌تنهایی parity داده یا دسترسی خواندنی واقعی را ثابت نمی‌کند. ردیف خام، Telegram File ID، token و خطای provider وارد پاسخ نمی‌شوند. فقط زوج دقیق `approvalStatus=approved` و `publicationStatus=published` منتشر می‌شود.
 
-endpointهای عمومی مستقرشده شامل `GET /api/v1/catalog/items`, `GET /api/v1/catalog/items/{id}`, `GET /api/v1/catalog/categories` و `GET /api/v1/catalog/taxonomies` هستند. این مسیرها نوشتن یا دانلود انجام نمی‌دهند؛ عملیات مدیریتی در مسیر جداگانه `/api/v1/admin/catalog` قرار دارد. `q` با `FILTER_NOT_READY` رد می‌شود. `genreId` فقط وقتی metadata provider تزریق شده و شناسه در taxonomy فعال باشد پذیرفته می‌شود.
+endpointهای عمومی مستقرشده شامل `GET /api/v1/catalog/items`, `GET /api/v1/catalog/items/{id}`, `GET /api/v1/catalog/categories` و `GET /api/v1/catalog/taxonomies` هستند. این مسیرها نوشتن یا دانلود انجام نمی‌دهند؛ عملیات مدیریتی در مسیر جداگانه `/api/v1/admin/catalog` قرار دارد. `q` پس از فیلترهای معتبر و پیش از مرتب‌سازی/صفحه‌بندی روی عنوان، کد سیستم و بازیگران اعمال می‌شود. `sort=rating_desc` پس از فیلتر و جست‌وجو و پیش از صفحه‌بندی اجرا می‌شود؛ مقدارهای مرتب‌سازی ناشناخته با `INVALID_FILTER` رد می‌شوند. `genreId` فقط وقتی metadata provider تزریق شده و شناسه در taxonomy فعال باشد پذیرفته می‌شود.
 
 ### منبع فرادادهٔ آینده
 
