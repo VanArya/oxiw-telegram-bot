@@ -155,6 +155,13 @@ test('projects allowlisted source metadata without exposing Telegram file IDs', 
     assert.equal(item.urlId, 'film-sample');
     assert.equal(item.rating, 8.6);
     assert.equal(item.suggested, true);
+
+    const codeSearch = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=fixture-movie-ir`);
+    assert.deepEqual(codeSearch.body.data.map((entry) => entry.id), ['movie:fixture-movie-ir']);
+
+    const actorSearch = await jsonResponse(`${baseUrl}/api/v1/catalog/items?q=بازیگر%20نمونه`);
+    assert.deepEqual(actorSearch.body.data.map((entry) => entry.id), ['movie:fixture-movie-ir']);
+
     assert.equal(JSON.stringify(result.body).includes('fake-file-movie'), false);
   });
 });
