@@ -1,8 +1,15 @@
 # ADR-0002: احراز هویت و مجوزدهی مدیر Catalog API
 
-- وضعیت: **پیشنهاد معماری مشروط؛ composition و verifier آفلاین پیاده‌سازی شده، تأیید عملیاتی نشده است**
+- وضعیت: **پیشنهاد معماری به‌روزشده؛ Google Sign-In در پنل و Firebase ID-token verifier در backend پیاده‌سازی و به runtime متصل شده‌اند؛ فعال‌بودن تنظیمات هویتی و پذیرش عملیاتی هنوز تأیید نشده است**
 - تاریخ: 2026-10-26
 - مرتبط: ADR-0001، `CATALOG_API_V1.md`، `src/catalog-admin-api.js`
+## به‌روزرسانی شواهد پیاده‌سازی و بهره‌برداری — ۲۰۲۶-۱۲-۰۹
+
+- پنل `admin-web` از Firebase Web SDK برای ورود با Google استفاده می‌کند (`signInWithPopup`) و Firebase ID token را برای درخواست‌های مدیریتی در هدر `Authorization: Bearer` می‌فرستد؛ role و permission را از API سرور می‌گیرد.
+- backend در `src/catalog-operational-runtime-factory.js`، Firebase Admin Auth verifier، بررسی ID token با قابلیت بررسی revoked token و `FirestoreCatalogAdminRoleProvider` را به runtime متصل می‌کند. نقش از درخواست کلاینت پذیرفته نمی‌شود.
+- سرویس Render فعلی کلیدهای پیکربندی Firebase Web و پروژهٔ `oxiw-catalog` را دارد؛ مقادیر آن‌ها عمداً در ADR درج نمی‌شوند.
+- هنوز از شواهد موجود نمی‌توان فعال‌بودن Google provider در Firebase Authentication، Authorized Domains، ورود موفق یک مدیر واقعی، انتساب role واقعی، revoke عملیاتی یا آزمون end-to-end را تأیید کرد. این‌ها معیار پذیرش محیط عملیاتی‌اند، نه صرفاً کار کدنویسی.
+- دامنهٔ تصمیم فعلی، پنل وب مدیریت است. اتصال Android به جریان ورود مدیریتی تا زمان نیاز و آزمون مستقل، فرض‌شده یا مصوب نیست.
 
 ## زمینه و شواهد محلی
 
