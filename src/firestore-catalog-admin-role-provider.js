@@ -32,7 +32,7 @@ function validateBootstrapIdentity(actor, approval) {
       Object.keys(approval).length !== 3 ||
       Object.keys(approval).some((key) => !['ownerId', 'approverId', 'approvalReference'].includes(key)) ||
       !isStableSubjectId(approval.ownerId) || !isStableSubjectId(approval.approverId) ||
-      approval.ownerId === approval.approverId ||
+      approval.ownerId !== approval.approverId ||
       typeof approval.approvalReference !== 'string' ||
       approval.approvalReference.trim() !== approval.approvalReference ||
       approval.approvalReference.length === 0 || approval.approvalReference.length > 256 ||
