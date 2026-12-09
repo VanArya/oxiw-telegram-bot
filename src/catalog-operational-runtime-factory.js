@@ -45,6 +45,16 @@ function isDatabaseId(value) {
     (typeof value === 'string' && /^[a-z][a-z0-9-]{2,61}[a-z0-9]$/.test(value));
 }
 
+function resolveBootstrapOwnerSubjectId(env) {
+  const configuredUid = env.CATALOG_ADMIN_BOOTSTRAP_UID;
+  const existingOwnerUid = env.CATALOG_ADMIN_OWNER_UID;
+  if (configuredUid !== undefined && existingOwnerUid !== undefined &&
+      configuredUid !== existingOwnerUid) {
+    return undefined;
+  }
+  return configuredUid ?? existingOwnerUid;
+}
+
 function readOperationalConfiguration(env) {
   if (!env || typeof env !== 'object' || Array.isArray(env)) {
     throw new CatalogOperationalRuntimeConfigurationError();
@@ -189,7 +199,7 @@ async function createOperationalCatalogRuntime({
         runtimeProjectId: configuration.projectId,
       }),
       bootstrapSecret: env.CATALOG_ADMIN_BOOTSTRAP_SECRET,
-      bootstrapOwnerSubjectId: env.CATALOG_ADMIN_BOOTSTRAP_UID,
+      bootstrapOwnerSubjectId: resolveBootstrapOwnerSubjectId(env),
     });
   } catch {
     throw new CatalogOperationalRuntimeConfigurationError();
