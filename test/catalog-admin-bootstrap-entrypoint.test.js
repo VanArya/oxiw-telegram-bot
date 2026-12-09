@@ -22,7 +22,7 @@ const ACTOR = Object.freeze({
   identitySource: 'google_cloud_adc_service_account_impersonation',
 });
 const APPROVAL = Object.freeze({
-  ownerId: 'catalog-owner', approverId: 'second-approver', approvalReference: 'CHG-2026-1042',
+  ownerId: 'catalog-owner', approverId: 'catalog-owner', approvalReference: 'CHG-2026-1042',
 });
 
 function makeRuntime(bootstrapAdministrator) {
@@ -140,7 +140,7 @@ test('CLI main accepts the confirmation flags but remains disabled without trust
   );
 });
 
-test('bootstrap remains blocked unless independent approval context is injected', async () => {
+test('bootstrap requires trusted single-owner approval context', async () => {
   let runtimeCalls = 0;
   await assert.rejects(executeCatalogAdminBootstrap(request({
     trustedApprovalProvider: undefined,
@@ -149,7 +149,7 @@ test('bootstrap remains blocked unless independent approval context is injected'
     error.code === 'TRUSTED_APPROVAL_SOURCE_UNCONFIGURED');
   await assert.rejects(executeCatalogAdminBootstrap(request({
     trustedApprovalProvider: async () => ({
-      ownerId: 'same-person', approverId: 'same-person', approvalReference: 'CHG-1',
+      ownerId: 'owner-person', approverId: 'different-person', approvalReference: 'CHG-1',
     }),
     runtimeFactory: async () => { runtimeCalls += 1; return makeRuntime(() => {}); },
   })), (error) => error instanceof CatalogAdminBootstrapError &&

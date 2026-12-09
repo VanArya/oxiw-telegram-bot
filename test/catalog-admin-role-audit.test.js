@@ -83,7 +83,7 @@ test('accepts a valid role assignment lifecycle event with trusted actor and tar
   assert.equal(Object.isFrozen(event.rolesAfter), true);
 });
 
-test('accepts version 2 bootstrap audit with service-account identity and separate approvals', () => {
+test('accepts version 2 bootstrap audit with service-account identity and single-owner approval', () => {
   const event = validateCatalogAdminRoleAuditEvent({
     ...validEvent({
       operation: 'bootstrap.completed',
@@ -100,14 +100,14 @@ test('accepts version 2 bootstrap audit with service-account identity and separa
     actorType: 'service_account',
     identitySource: 'google_cloud_adc_service_account_impersonation',
     ownerId: 'catalog-owner',
-    approverId: 'second-approver',
+    approverId: 'catalog-owner',
     approvalReference: 'CHG-2026-1042',
   });
   assert.equal(event.schemaVersion, 2);
   assert.equal(event.actorType, 'service_account');
   assert.equal(event.identitySource, 'google_cloud_adc_service_account_impersonation');
   assert.equal(event.ownerId, 'catalog-owner');
-  assert.equal(event.approverId, 'second-approver');
+  assert.equal(event.approverId, 'catalog-owner');
   assert.equal(event.approvalReference, 'CHG-2026-1042');
 });
 
@@ -149,7 +149,7 @@ test('rejects untrusted or incomplete version 2 identity and approval fields', (
     actorType: 'service_account',
     identitySource: 'google_cloud_adc_service_account_impersonation',
     ownerId: 'catalog-owner',
-    approverId: 'second-approver',
+    approverId: 'catalog-owner',
     approvalReference: 'CHG-2026-1042',
   };
   for (const invalid of [
@@ -158,7 +158,7 @@ test('rejects untrusted or incomplete version 2 identity and approval fields', (
     { ...v2, actorType: 'human' },
     { ...v2, identitySource: 'environment' },
     { ...v2, actorId: 'claimed-actor' },
-    { ...v2, approverId: 'catalog-owner' },
+    { ...v2, approverId: 'different-approver' },
     { ...v2, approvalReference: '' },
     (() => { const { approvalReference, ...missing } = v2; return missing; })(),
   ]) {

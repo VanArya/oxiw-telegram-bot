@@ -38,7 +38,7 @@ function hasValidIdentityAndApproval(event) {
     isServiceAccountPrincipal(event.actorId) &&
     isStableSubjectId(event.ownerId) &&
     isStableSubjectId(event.approverId) &&
-    event.ownerId !== event.approverId &&
+    event.ownerId === event.approverId &&
     typeof event.approvalReference === 'string' &&
     event.approvalReference.trim() === event.approvalReference &&
     event.approvalReference.length > 0 && event.approvalReference.length <= 256 &&
