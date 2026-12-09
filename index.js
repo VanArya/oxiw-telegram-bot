@@ -1,4 +1,17 @@
 const express = require("express");
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Bind the HTTP port before loading Google SDKs and the bot's other modules.
+// Render's web-service port scan can then succeed even when cold module loading is slow.
+app.get("/health/live", (req, res) => {
+  res.status(200).json({ status: "live" });
+});
+app.listen(PORT, () => {
+  console.info(`OXIW Telegram Bot HTTP listener bound on port ${PORT}`);
+});
+
+// Load heavier dependencies only after the web service has opened its port.
 const fs = require("fs");
 const { google } = require("googleapis");
 const { Firestore } = require("@google-cloud/firestore");
@@ -19,12 +32,8 @@ const {
   logTelegramApiResult
 } = require("./security");
 
-const app = express();
-
 const TELEGRAM_WEBHOOK_SECRET =
   process.env.TELEGRAM_WEBHOOK_SECRET;
-
-const PORT = process.env.PORT || 3000;
 
 const TELEGRAM_BOT_TOKEN =
   process.env.TELEGRAM_BOT_TOKEN;
@@ -44,10 +53,6 @@ const paymentApprovalStore = createFirestorePaymentApprovalStore({
       : {})
   }),
   spreadsheetId: SPREADSHEET_ID
-});
-
-app.get("/health/live", (req, res) => {
-  res.status(200).json({ status: "live" });
 });
 
 app.get("/health/ready", async (req, res) => {
@@ -3996,16 +4001,3 @@ registerTelegramWebhook(
 );
 
 
-/* =========================
-   Start
-========================= */
-
-app.listen(
-  PORT,
-
-  () => {
-
-    console.info(`OXIW Telegram Bot running on port ${PORT}`);
-
-  }
-);
