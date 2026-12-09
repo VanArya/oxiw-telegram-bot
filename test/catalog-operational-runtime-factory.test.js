@@ -279,3 +279,77 @@ test('operational entrypoint preserves the prebuilt app and its public Firebase 
     (error) => error instanceof CatalogEntrypointError && /HTTP app is invalid/.test(error.message),
   );
 });
+
+
+test('uses the existing owner UID setting for the one-time Firebase-authenticated bootstrap', async () => {
+  const secret = 'fixture-bootstrap-secret-value-at-least-32-chars';
+  const operationalEnv = env({
+    CATALOG_ADMIN_OWNER_UID: 'admin-user',
+    CATALOG_ADMIN_BOOTSTRAP_SECRET: secret,
+  });
+  const runtime = await createOperationalCatalogRuntime({
+    env: operationalEnv,
+    google: makeGoogle({}),
+    firebaseAdmin: makeFirebaseAdmin().firebaseAdmin,
+  });
+
+  const server = http.createServer(runtime.app);
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/api/v1/admin/catalog/bootstrap`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer signed-token',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ secret }),
+      },
+    );
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { data: { version: 1 } });
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('fails closed when the canonical and legacy bootstrap owner UIDs disagree', async () => {
+  const secret = 'fixture-bootstrap-secret-value-at-least-32-chars';
+  const operationalEnv = env({
+    CATALOG_ADMIN_OWNER_UID: 'admin-user',
+    CATALOG_ADMIN_BOOTSTRAP_UID: 'different-user',
+    CATALOG_ADMIN_BOOTSTRAP_SECRET: secret,
+  });
+  const runtime = await createOperationalCatalogRuntime({
+    env: operationalEnv,
+    google: makeGoogle({}),
+    firebaseAdmin: makeFirebaseAdmin().firebaseAdmin,
+  });
+
+  const server = http.createServer(runtime.app);
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/api/v1/admin/catalog/bootstrap`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer signed-token',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ secret }),
+      },
+    );
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'BOOTSTRAP_NOT_CONFIGURED');
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
