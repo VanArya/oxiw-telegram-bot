@@ -55,7 +55,7 @@ function createFirestoreCatalogAuditReader({ firestore, collection = DEFAULT_COL
   return Object.freeze({
     async checkAccess() {
       try {
-        await firestore.collection(collection).doc('__health_check__').get();
+        await firestore.collection(collection).doc('health_check').get();
         return true;
       } catch {
         const unavailable = new Error('Catalog audit history is unavailable.');

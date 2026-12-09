@@ -54,7 +54,7 @@ test('checks audit collection access with a single document read', async () => {
   };
   const reader = createFirestoreCatalogAuditReader({ firestore });
   assert.equal(await reader.checkAccess(), true);
-  assert.deepEqual(calls, [['catalogAuditEvents', '__health_check__']]);
+  assert.deepEqual(calls, [['catalogAuditEvents', 'health_check']]);
 });
 
 test('lists paginated catalog audit events with an explicit safe projection', async () => {
