@@ -1,23 +1,33 @@
 # Branch protection requirements
 
-Apply these settings to the default branch (`main`) in GitHub repository Settings → Rules → Rulesets (or Branches → Branch protection rules):
+The GitHub rulesets below are the intended enforcement configuration. A production branch is any branch currently selected by a live Render service.
 
-- Target branch: `main`.
+## Current enforcement verified on 2026-12-09
+
+| Repository | Branch | Ruleset | State |
+|---|---|---|---|
+| `VanArya/Oxiw` | `main` | `Production Main Protection` (ID `29092300`) | Active |
+| `VanArya/oxiw-telegram-bot` | `main` | `Production Main Protection` (ID `29092393`) | Active |
+| `VanArya/oxiw-telegram-bot` | `feature/catalog-admin-panel` | Required | Not yet enforced; manual GitHub Settings action remains |
+| `VanArya/oxiw-download-bot` | `main` | Not verified in this rollout | Must be checked before claiming protected |
+
+## Required configuration for every production branch
+
+Apply in GitHub Settings → Rules → Rulesets:
+
+- Target the exact production branch (for Catalog Core: `refs/heads/feature/catalog-admin-panel`).
 - Require a pull request before merging.
-- Require at least 1 approval for ordinary changes.
-- Require approval of the most recent reviewable push where available.
+- Require the repository CI status check (`test (24)` for the Bot repository; verify the exact check label shown by GitHub before saving).
 - Require conversation resolution.
-- Require status checks: the repository's CI workflow must pass (site: typecheck/build/audit; bot: test).
-- Require branches to be up to date before merging, if CI remains reliable with this setting.
 - Block force pushes and branch deletion.
-- Do not allow bypass for routine contributors. Keep owner emergency bypass limited and auditable.
+- Do not allow routine bypass.
+- Do not require a second approval where the repository has only one authorized maintainer; the single-owner limitation is documented in ADR-0003.
 - Do not require signed commits until signing is configured for all maintainers.
 
-## Rollout
+## Verification
 
-1. Confirm the CI check names shown by GitHub for the current default branch.
-2. Create the ruleset for `main` and enable enforcement.
-3. Verify a direct push is blocked and a PR with failing checks cannot merge.
-4. Record the ruleset URL and date in the project operations log.
+A ruleset being present in a repository is not proof that it targets the intended branch. Confirm the target condition and enforcement state in GitHub. After enabling a ruleset, verify the branch is covered and that direct pushes are blocked.
 
-**Important:** this document is the desired configuration, not proof that GitHub has enforced it. Verify the ruleset in repository settings after applying it.
+## Operational note
+
+The GitHub integration available to this workflow can read rulesets but cannot create or edit them. Therefore, a ruleset for `feature/catalog-admin-panel` (and verification for Download Bot `main`) must be completed in GitHub Settings by a repository administrator. Do not mark those branches protected until the active ruleset is independently verified.
