@@ -36,13 +36,14 @@ const GOOGLE_KEY_FILE =
   process.env.GOOGLE_APPLICATION_CREDENTIALS ||
   "/etc/secrets/google-service-account.json";
 
+const paymentFirestoreOptions = require("./src/firestore-client-options")
+  .createPaymentFirestoreOptions({
+    env: process.env,
+    keyFile: GOOGLE_KEY_FILE
+  });
+
 const paymentApprovalStore = createFirestorePaymentApprovalStore({
-  firestore: new Firestore({
-    keyFilename: GOOGLE_KEY_FILE,
-    ...(process.env.PAYMENT_FIRESTORE_PROJECT_ID
-      ? { projectId: process.env.PAYMENT_FIRESTORE_PROJECT_ID }
-      : {})
-  }),
+  firestore: new Firestore(paymentFirestoreOptions),
   spreadsheetId: SPREADSHEET_ID
 });
 
