@@ -26,7 +26,7 @@ The divergence between `main` and `feature/catalog-admin-panel` in the Bot repos
 - Every cross-branch change must be a focused PR with tests and an explicit deployment impact assessment.
 - Preserve the Render service-to-branch mapping until a replacement branch is tested, deployed, and verified healthy.
 
-The current comparison is materially divergent (main is 38 commits ahead of feature; feature is 82 commits ahead of main at the time of this decision). Counts will change; this document records the policy, not immutable counts.
+The current compare reports the branches as diverged. Commit counts are intentionally omitted because they change with every merge and do not determine the policy.
 
 ## Website branch decision
 
