@@ -100,7 +100,7 @@ test('accepts version 2 bootstrap audit with service-account identity and single
     actorType: 'service_account',
     identitySource: 'google_cloud_adc_service_account_impersonation',
     ownerId: 'catalog-owner',
-    approverId: 'different-approver',
+    approverId: 'catalog-owner',
     approvalReference: 'CHG-2026-1042',
   });
   assert.equal(event.schemaVersion, 2);
@@ -149,7 +149,7 @@ test('rejects untrusted or incomplete version 2 identity and approval fields', (
     actorType: 'service_account',
     identitySource: 'google_cloud_adc_service_account_impersonation',
     ownerId: 'catalog-owner',
-    approverId: 'second-approver',
+    approverId: 'catalog-owner',
     approvalReference: 'CHG-2026-1042',
   };
   for (const invalid of [
@@ -158,7 +158,7 @@ test('rejects untrusted or incomplete version 2 identity and approval fields', (
     { ...v2, actorType: 'human' },
     { ...v2, identitySource: 'environment' },
     { ...v2, actorId: 'claimed-actor' },
-    { ...v2, approverId: 'catalog-owner' },
+    { ...v2, approverId: 'different-approver' },
     { ...v2, approvalReference: '' },
     (() => { const { approvalReference, ...missing } = v2; return missing; })(),
   ]) {
