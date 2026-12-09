@@ -12,7 +12,7 @@ API مدیریتی قراردادهای مستقلی برای تأیید هوی�
 
 ## تصمیم پیشنهادی
 
-**پیشنهاد مشروط: assignment نقش در یک منبع backend-only و قابل‌تغییر نگهداری شود؛ Firestore نامزد پیشنهادی فعلی است.** در هر درخواست مدیریتی، backend پس از verify شدن هویت، نقش‌ها را از `CatalogAdminRoleProvider` می‌خواند و فقط roleهای allowlist فعلی را به policy می‌دهد. تا روشن‌شدن مالک پروژه، IAM، هزینه، نیازهای دسترس‌پذیری و فرایند عملیات، این انتخاب تصمیم اجرایی نهایی نیست.
+**پیشنهاد مشروط: assignment نقش در یک منبع backend-only و قابل‌تغییر نگهداری شود؛ Firestore نامزد پیشنهادی فعلی است.** در هر درخواست مدیریتی، backend پس از verify شدن هویت، نقش‌ها را از `CatalogAdminRoleProvider` می‌خواند و فقط roleهای allowlist فعلی را به policy می‌دهد. با وجود مشخص‌شدن مالک واحد، انتخاب Firestore همچنان تا بررسی IAM، هزینه، نیازهای دسترس‌پذیری و فرایند عملیات تصمیم اجرایی نهایی نیست.
 
 هیچ endpoint عمومی یا مدیریتی برای self-registration، ارتقای نقش، bootstrap یا لغو نقش اضافه نمی‌شود. تغییر assignment در آینده باید از فرایند provisioning مورداعتمادِ جدا از API عمومی انجام شود و همراه audit اتمیک باشد. مالک واحد پروژه، تنها مرجع تأیید اعطای نقش `administrator` و تغییرات حساس نقش است؛ تأییدکنندهٔ دوم الزامی نیست. این مدل مسئولیت انحصاری مالک و نبود تفکیک وظایف را می‌پذیرد و به audit کامل و مسیر بازیابی مستقل نیاز دارد. Firebase Authentication به‌عنوان نامزد هویت در ADR-0002 باقی می‌ماند؛ این ADR IdP را انتخاب یا راه‌اندازی نمی‌کند.
 
@@ -85,11 +85,10 @@ createdBy, updatedBy: actor معتبر اپراتور یا workload
 
 قرارداد آفلاین فعلی role-audit، رخدادهای قبلی بدون `schemaVersion` را به‌عنوان نسخهٔ
 ۱ حفظ می‌کند. برای bootstrap، نسخهٔ ۲ فیلدهای `actorType`, `identitySource`,
-`ownerId`, `approverId` و `approvalReference` را اجباری می‌کند. منبع actor پیشنهادی
+`ownerId`, `approverId` و `approvalReference` را اجباری می‌کند؛ در مدل مالک واحد، `approverId` باید همان مالک ثبت‌شده باشد و به‌معنی تأییدکنندهٔ مستقل دوم نیست. منبع actor پیشنهادی
 یک service account مستقل و allowlist‌شده با ADC impersonation است؛ حساب
 `oxiw-catalog-runtime` نباید استفاده شود. این توسعه فقط طرح/کد آفلاین است، نه تصویب
-schema Firestore یا اثبات approval. `ownerId` و `approverId` باید از یک سامانهٔ
-تأیید سازمانی مورداعتماد به دست آیند؛ شناسهٔ CLI/config به‌تنهایی مدرک نیست.
+schema Firestore یا اثبات approval. `ownerId` و `approverId` باید از هویت مالکِ احراز‌شده و مرجع تأیید ثبت‌شده به دست آیند؛ در این مدل هر دو به همان مالک اشاره می‌کنند. شناسهٔ CLI/config به‌تنهایی مدرک نیست.
 
 پیاده‌سازی ADC تزریقی به API عمومی `Impersonated.getTargetPrincipal()` و موفقیت
 `getAccessToken()` تکیه می‌کند و فقط principal برابر allowlist را می‌پذیرد. این
@@ -103,7 +102,7 @@ schema Firestore یا اثبات approval. `ownerId` و `approverId` باید ا
 `roles/iam.serviceAccountTokenCreator` فقط روی همان حساب برای مالک مجاز؛ دسترسی
 Firestore حداقلی و جداگانه؛ ثبت تأیید صریح مالک و مرجع آن در audit؛ و
 لغو bindingهای موقت بلافاصله پس از bootstrap. هنوز حساب، IAM، approval provider یا
-روش احراز هویت owner/approver انتخاب و پیکربندی نشده است.
+روش احراز هویت مالک و اتصال approval provider مورداعتماد هنوز انتخاب و پیکربندی نشده است.
 
 قرارداد فعلی `CatalogAuditEventSink` برای entityهای `content`, `category`, `taxonomy` و عملیات کاتالوگ allowlist دارد؛ `admin_role` را نمی‌پذیرد. بنابراین رخداد نقش نباید با دورزدن validator یا جعل رخداد taxonomy در sink فعلی نوشته شود. پیش از کار عملیاتی، یک contract/sink مستقل یا گسترش نسخه‌دار و آزموده‌شدهٔ audit لازم است؛ transaction باید هم سند assignment و هم رخداد را پوشش دهد. schema قطعی audit نقش در این مرحله انتخاب نشده است.
 
@@ -131,7 +130,7 @@ Firestore حداقلی و جداگانه؛ ثبت تأیید صریح مالک �
 3. **پیاده‌سازی آفلاین:** `CatalogAdminRoleProvider` و provisioning/audit fake تست شوند؛ هیچ SDK یا credential واقعی لازم نباشد. آزمون‌ها race bootstrap، نقش ناشناخته، منبع خراب، revoke، stale version، rollback audit و آخرین مدیر را پوشش دهند.
 4. **محیط آزمایشی با مجوز جداگانه:** فقط پس از تأیید پروژه، region، budget، IAM و backup، role store staging ساخته شود. اول bootstrap کنترل‌شده، بعد آزمون grant/change/revoke و بازیابی؛ هیچ دادهٔ تولیدی بدون مجوز وارد نشود.
 5. **اتصال verifier و پایش:** verifier واقعی پس از تصویب روش ورود ساخته شود؛ پس از هر درخواست identity verify و role fresh-read اجرا شود. آزمون منفی توکن منقضی/نامعتبر، ناشناخته، revoke و قطع منبع انجام شود.
-6. **آمادگی بهره‌برداری:** owner، اپراتور و reviewer خروجی audit، runbook break-glass، backup/restore، alert و rollback را تأیید کنند. این ADR به‌تنهایی مجوز هیچ اتصال یا استقرار نیست.
+6. **آمادگی بهره‌برداری:** مالک واحد خروجی audit، runbook break-glass، backup/restore، alert و rollback را بازبینی و تأیید کند؛ بازبینی فنی مستقل در صورت دسترس‌بودن می‌تواند توصیه شود اما شرط تصویب نیست. این ADR به‌تنهایی مجوز هیچ اتصال یا استقرار نیست.
 
 ## تصمیم‌های باز برای مالک
 
