@@ -115,7 +115,7 @@ Android WebView ───┼── HTTPS / Catalog API v1 ── Catalog Core
 
 ## پرسش‌های نیازمند تصمیم مالک
 
-- تأیید مقصد Google Cloud و Cloud Run/Firestore یا انتخاب گزینهٔ دیگر، region و سقف هزینه.
+- تأیید ادامهٔ میزبانی Catalog Core روی Render یا مهاجرت آینده؛ تعیین پلن غیررایگان در صورت نیاز، منطقهٔ میزبانی سازگارتر با Firestore، سقف هزینه و معیار latency/availability. Cloud Run فقط در صورت وجود دلیل عملیاتی و تصویب هزینه/مهاجرت بررسی شود.
 - تأیید روش هویت مدیر، مالک نقش‌ها، چرخهٔ لغو دسترسی و روش MFA.
 - تأیید spreadsheet/source فعال و account/service identity با read-only حداقلی.
 - تعیین policy تصویب و انتشار برای metadata جدید و نقشهٔ رکوردهای فعلی بدون auto-publish.
