@@ -83,7 +83,7 @@ test('accepts a valid role assignment lifecycle event with trusted actor and tar
   assert.equal(Object.isFrozen(event.rolesAfter), true);
 });
 
-test('accepts version 2 bootstrap audit with service-account identity and separate approvals', () => {
+test('accepts version 2 bootstrap audit with service-account identity and single-owner approval', () => {
   const event = validateCatalogAdminRoleAuditEvent({
     ...validEvent({
       operation: 'bootstrap.completed',
@@ -100,14 +100,14 @@ test('accepts version 2 bootstrap audit with service-account identity and separa
     actorType: 'service_account',
     identitySource: 'google_cloud_adc_service_account_impersonation',
     ownerId: 'catalog-owner',
-    approverId: 'second-approver',
+    approverId: 'different-approver',
     approvalReference: 'CHG-2026-1042',
   });
   assert.equal(event.schemaVersion, 2);
   assert.equal(event.actorType, 'service_account');
   assert.equal(event.identitySource, 'google_cloud_adc_service_account_impersonation');
   assert.equal(event.ownerId, 'catalog-owner');
-  assert.equal(event.approverId, 'second-approver');
+  assert.equal(event.approverId, 'catalog-owner');
   assert.equal(event.approvalReference, 'CHG-2026-1042');
 });
 
