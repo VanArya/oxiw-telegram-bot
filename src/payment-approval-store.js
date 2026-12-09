@@ -145,7 +145,7 @@ function createFirestorePaymentApprovalStore({
     claim,
     async checkAccess() {
       await firestore.runTransaction(async (transaction) => {
-        await transaction.get(approvals.doc('__health_check__'));
+        await transaction.get(approvals.doc('health_check'));
       });
       return true;
     },

@@ -14,6 +14,7 @@ class FakeFirestore {
   async runTransaction(callback) {
     const tx = {
       get: async (ref) => {
+        this.lastReadDocumentId = ref.id;
         const value = this.documents.get(ref.path);
         return { exists: value !== undefined, data: () => value && structuredClone(value) };
       },
@@ -111,6 +112,7 @@ test('provides a read-only Firestore readiness probe', async () => {
     firestore, spreadsheetId: 'sheet-1',
   });
   assert.equal(await store.checkAccess(), true);
+  assert.equal(firestore.lastReadDocumentId, 'health_check');
   assert.equal(
     [...firestore.documents.keys()].some((key) => key.startsWith('oxiw_payment_approvals/')),
     false
