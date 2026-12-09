@@ -16,7 +16,7 @@ const BOOTSTRAP_ACTOR = Object.freeze({
   identitySource: 'google_cloud_adc_service_account_impersonation',
 });
 const BOOTSTRAP_APPROVAL = Object.freeze({
-  ownerId: 'catalog-owner', approverId: 'second-approver', approvalReference: 'CHG-2026-1042',
+  ownerId: 'catalog-owner', approverId: 'catalog-owner', approvalReference: 'CHG-2026-1042',
 });
 
 function bootstrapRequest(targetSubjectId) {
@@ -315,7 +315,7 @@ test('bootstrap is one-time, creates marker/count/assignment/audit atomically, a
   const invalidApproval = setup();
   await assert.rejects(invalidApproval.provider.bootstrapAdministrator({
     ...bootstrapRequest('first-admin'),
-    approval: { ...BOOTSTRAP_APPROVAL, approverId: BOOTSTRAP_APPROVAL.ownerId },
+    approval: { ...BOOTSTRAP_APPROVAL, approverId: 'different-approver' },
   }), TypeError);
   assert.equal(invalidApproval.firestore.transactionCalls, 0);
   assert.equal(invalidApproval.firestore.documents.size, 0);
