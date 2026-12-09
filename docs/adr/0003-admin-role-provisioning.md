@@ -1,6 +1,6 @@
 # ADR-0003: چرخهٔ عمر و تأمین نقش‌های مدیر کاتالوگ
 
-- وضعیت: **پیشنهاد معماری برای بررسی مالک؛ provider/bootstrap آفلاین و runtime wiring آماده، تأیید عملیاتی نشده است؛ مسیر HTTP bootstrap حذف شده است**
+- وضعیت: **مدیریت نقش‌های Firestore و API مدیران پیاده‌سازی شده؛ provisioning اولین مدیر فقط از CLI مستقل و fail-closed طراحی شده و هنوز به منابع هویتی/اجرایی مورداعتماد متصل و در Production اجرا نشده است؛ مسیر HTTP bootstrap وجود ندارد.**
 - تاریخ: 2026-10-26
 - مرتبط: ADR-0001، ADR-0002، `src/catalog-admin-role-provider.js`، `src/catalog-admin-authorization.js`، `CATALOG_API_V1.md`
 
@@ -8,13 +8,13 @@
 
 API مدیریتی قراردادهای مستقلی برای تأیید هویت، بازیابی نقش و بررسی مجوز دارد. verifier باید هویت حداقلی `{ authenticated: true, subjectId }` را پس از تأیید معتبر بسازد؛ سپس `CatalogAdminRoleProvider.resolveRoles(subjectId)` نقش‌های مجاز را بازیابی می‌کند و policy موجود مجوز هر عملیات را بررسی می‌کند. نقش از درخواست HTTP پذیرفته نمی‌شود. شناسهٔ actor برای audit از principal تأییدشده می‌آید.
 
-`createInMemoryCatalogAdminRoleProvider` فقط provider صریح آزمایشی است. منبع عملیاتی نقش، حساب مدیر، فرایند اعطای نقش، provisioning و لغو دسترسی وجود ندارد. Providerهای Firestore فعلی برای metadata کاتالوگ و رخدادهای همان کاتالوگ‌اند؛ هیچ‌یک role assignment را پیاده نمی‌کنند. API مدیریتی نیز endpoint اعطا، تغییر یا لغو نقش ندارد. این سند طراحی آینده است و وجود سرویس یا مجموعهٔ Firestore را ادعا نمی‌کند.
+`createInMemoryCatalogAdminRoleProvider` فقط provider صریح آزمایشی است. پیاده‌سازی عملیاتی `createFirestoreCatalogAdminRoleProvider`، assignmentها، شمارندهٔ مدیران فعال، audit اتمیک و endpointهای مالک‌محور فهرست/ایجاد/تغییر/غیرفعال‌سازی مدیران در شاخهٔ فعال وجود دارد. با این حال، هیچ assignment اولیه‌ای را نباید از وجود کد استنباط کرد؛ نخستین administrator باید پیش از استفاده از API مدیران از مسیر provisioning مورداعتماد ایجاد شود. اجرای واقعی این provisioning هنوز انجام و تأیید نشده است.
 
 ## تصمیم پیشنهادی
 
-**پیشنهاد مشروط: assignment نقش در یک منبع backend-only و قابل‌تغییر نگهداری شود؛ Firestore نامزد پیشنهادی فعلی است.** در هر درخواست مدیریتی، backend پس از verify شدن هویت، نقش‌ها را از `CatalogAdminRoleProvider` می‌خواند و فقط roleهای allowlist فعلی را به policy می‌دهد. تا روشن‌شدن مالک پروژه، IAM، هزینه، نیازهای دسترس‌پذیری و فرایند عملیات، این انتخاب تصمیم اجرایی نهایی نیست.
+**تصمیم پیاده‌سازی فعلی: assignment نقش در Firestore backend-only نگهداری می‌شود.** در هر درخواست مدیریتی، backend پس از verify شدن هویت، نقش‌ها را از `CatalogAdminRoleProvider` می‌خواند و فقط roleهای allowlist فعلی را به policy می‌دهد. تغییر assignment و رخداد audit در یک تراکنش انجام می‌شود و API تغییر نقش فقط برای owner مجاز است.
 
-هیچ endpoint عمومی یا مدیریتی برای self-registration، ارتقای نقش، bootstrap یا لغو نقش اضافه نمی‌شود. مسیر قدیمی `POST /api/v1/admin/catalog/bootstrap` نیز در API ثبت نشده است. تغییر assignment در آینده باید از فرایند provisioning مورداعتمادِ جدا از API عمومی انجام شود و همراه audit اتمیک باشد. Firebase Authentication به‌عنوان نامزد هویت در ADR-0002 باقی می‌ماند؛ این ADR IdP را انتخاب یا راه‌اندازی نمی‌کند.
+هیچ endpoint عمومی یا مدیریتی برای self-registration، ارتقای نقش، bootstrap یا لغو نقش اضافه نمی‌شود. مسیر قدیمی `POST /api/v1/admin/catalog/bootstrap` نیز در API ثبت نشده است. ایجاد اولین assignment باید از ابزار provisioning مستقل و مورداعتماد انجام شود؛ پس از آن تغییر assignment از endpointهای owner-only و همراه audit اتمیک انجام می‌شود. Firebase Authentication به‌عنوان نامزد هویت در ADR-0002 باقی می‌ماند؛ این ADR IdP را انتخاب یا راه‌اندازی نمی‌کند.
 
 ## مقایسهٔ گزینه‌های نقش
 
@@ -147,8 +147,8 @@ Firestore حداقلی و جداگانه؛ ثبت دو تأییدکنندهٔ م
 ## وضعیت
 
 - **پیشنهاد:** نقش‌های server-side در Firestore، lookup تازه پس از verify هویت، تغییر فقط از مسیر provisioning کنترل‌شده و audit اتمیک.
-- **پیاده‌سازی آفلاین موجود:** provider تزریقی Firestore، bootstrap اتمیک، شمارندهٔ مدیران فعال و حفاظت از آخرین administrator با fake محلی آزموده شده‌اند؛ این‌ها اتصال عملیاتی یا تصویب schema نیستند.
-- **ابزار مستقل آفلاین:** `src/catalog-admin-bootstrap-entrypoint.js` تأیید هدف/intent، actor ADC تزریقی و seam `bootstrapAdministrator()` را آماده می‌کند. provider تک‌مالک Firebase نیز فقط به‌صورت تزریقی آماده است؛ چون token provider و owner UID واقعی به executable وصل نیستند، CLI همچنان fail-closed است و actor/owner از argv/env پذیرفته نمی‌شوند.
+- **پیاده‌سازی موجود در شاخهٔ فعال:** provider عملیاتی Firestore، bootstrap اتمیک، شمارندهٔ مدیران فعال، حفاظت از آخرین administrator و endpointهای owner-only برای مدیریت مدیران پیاده‌سازی شده‌اند؛ اتصال و پذیرش عملیاتی bootstrap اولیه همچنان pending است.
+- **ابزار مستقل bootstrap:** `src/catalog-admin-bootstrap-entrypoint.js` فقط مسیر مورد تأیید برای ایجاد اولین مدیر است؛ actor باید از ADC impersonation معتبر و approval مالک از Firebase ID Token کوتاه‌عمر تأییدشده به دست آید. wiring این providerها به executable هنوز تکمیل نشده، بنابراین CLI fail-closed است و actor/owner از argv/env پذیرفته نمی‌شوند. مسیر قدیمی `bootstrapFirstAdministrator()` که این زنجیرهٔ اعتماد را الزام نمی‌کرد حذف شده است.
 - **مرز HTTP:** پنل و API هیچ مسیر Bootstrap ندارند؛ Firebase authenticated user، owner UID یا secret پنل نمی‌توانند نقش اول را ایجاد کنند.
-- **انجام‌نشده:** حساب مدیر، Firestore/IAM واقعی، schema مصوب، migration/reconciliation، bootstrap کنترل‌شدهٔ production، revoke/recovery عملیاتی و استقرار؛ verifier و runtime wiring موجود فقط کد قابل‌آزمایش‌اند.
+- **انجام‌نشده:** ایجاد اولین assignment مدیر در Production از مسیر مورداعتماد، اتصال token provider و ADC impersonation به CLI، تأیید IAM و اجرای end-to-end bootstrap. نقش‌های موجود و مدیریت مدیران پس از ایجاد اولین owner قابل استفاده‌اند.
 - **نتیجه:** دسترسی مدیریتی واقعی تا تکمیل و تأیید مراحل بالا فعال‌شدنی تلقی نمی‌شود. آزمون‌های fake اثبات امنیت عملیاتی نیستند.
