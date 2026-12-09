@@ -1,8 +1,17 @@
 # ADR-0001: معماری کاتالوگ مشترک OXIW
 
-- وضعیت: پیشنهادی؛ نیازمند تأیید مالک و بررسی عملیاتی پیش از اتصال
+- وضعیت: پیشنهاد به‌روزشده؛ Render + Firestore اکنون زیرساخت عملیاتی موجود است، اما پذیرش نهایی معماری و آمادگی Production نیازمند تأیید ظرفیت، منطقه و کنترل‌های بهره‌برداری است
 - تاریخ: ۲۰۲۶-۱۰-۲۵
 - دامنه: خواندن کاتالوگ، metadata و مدیریت آن؛ خارج از دامنه: انتقال پرداخت، کیف پول یا تحویل فایل
+## به‌روزرسانی واقعیت عملیاتی — ۲۰۲۶-۱۲-۰۹
+
+این بخش بر شواهد عملیاتی جدیدتر اولویت دارد و هر عبارت قدیمی سند دربارهٔ نبود سرویس Render یا نبود پروژهٔ Firestore را اصلاح می‌کند:
+
+- `oxiw-catalog-core` روی Render با وضعیت آخرین deploy برابر `live` اجرا می‌شود؛ شاخهٔ متصل آن فعلاً `feature/catalog-admin-panel` است، نه `main`.
+- مقصد Firestore برابر پروژهٔ `oxiw-catalog`، دیتابیس `(default)` و منطقهٔ `europe-west3` است.
+- کلیدهای محیطی runtime شامل شناسهٔ پروژه، دیتابیس، Spreadsheet، پیکربندی عمومی Firebase Web و credential path هستند؛ مقادیر secret در این سند ثبت نمی‌شوند.
+- `live` بودن سرویس، وجود متغیرها یا موفقیت CI به‌تنهایی اثبات نمی‌کند که ورود Google، انتساب نقش مدیر، revoke، backup/restore، latency و آزمون end-to-end در محیط واقعی پذیرفته شده‌اند.
+- به‌دلیل اجرای فعلی روی پلن Free در Oregon، گزینهٔ B در این ADR انتخاب انتقالی/مرحله‌ای است. پیش از اعلام Production نهایی باید ظرفیت پلن، منطقهٔ مناسب و هزینه با مالک تعیین شود.
 
 ## مسئله
 
@@ -19,12 +28,12 @@
 | Apps Script و سایت | **تأییدشده از فایل محلی:** `Code.gs` ورودی‌های وب و فراخوانی‌های Spreadsheet دارد؛ `Index.html` از `google.script.run` برای backend استفاده می‌کند. manifest snapshot دسترسی وب را anonymous و اجرای آن را با هویت deployکننده اعلام می‌کند. **نیازمند تأیید:** این manifest نمایانگر deployment فعال نیست و وضعیت دسترسی واقعی، نسخه و URL فعال از آن نتیجه نمی‌شود. |
 | Android | **تأییدشده از سورس:** برنامه در `MainActivity.kt` یک WebView می‌سازد و سایت Apps Script را بارگذاری می‌کند. Android فعلاً کلاینت native مستقل برای Catalog API نیست. |
 | ربات دانلود | **تأییدشده از سورس محلی:** ربات مسیر `/start <token>`، اعتبارسنجی و مصرف توکن، دسترسی به Sheets و ارسال فایل از Telegram را دارد. این مسئولیت با API کاتالوگ یکی نیست. **نیازمند تأیید:** نسخهٔ فعال میزبان و تفاوت دقیق دادهٔ عملیاتی آن با فایل محلی. |
-| Firestore و مجوزها | **تأییدشده از worktree:** adapter خواندنی/نوشتنی Firestore، version/ETag و audit sink به‌صورت کد تزریق‌پذیر وجود دارند؛ authorization فعلی policy آزمایشی است. **تأییدنشده:** هیچ پروژه، credential، IAM، پایگاه واقعی یا verifier هویت عملیاتی در این مرحله اثبات نشده است. |
-| میزبانی | کد ربات‌ها به میزبان‌هایی اشاره دارد، اما این ارجاع‌ها deployment را اثبات نمی‌کنند. پیکربندی محلی Worker یا Render در بررسی‌های پیشین در دسترس نبود؛ وضعیت آنلاین نامعلوم است. |
+| Firestore و مجوزها | **تأییدشده از worktree:** adapter خواندنی/نوشتنی Firestore، version/ETag و audit sink به‌صورت کد تزریق‌پذیر وجود دارند؛ authorization فعلی policy آزمایشی است. **تأییدشده در وضعیت فعلی پروژه:** پروژهٔ مقصد `oxiw-catalog` و Firestore database با شناسهٔ `(default)` ایجاد شده‌اند؛ runtime از Firebase Admin/ADC و IAM برای دسترسی backend استفاده می‌کند. اتصال واقعی باید همچنان با readiness و آزمون end-to-end سنجیده شود. |
+| میزبانی | کد ربات‌ها به میزبان‌هایی اشاره دارد، اما این ارجاع‌ها deployment را اثبات نمی‌کنند. **وضعیت عملیاتی به‌روزشده:** سرویس `oxiw-catalog-core` روی Render وجود دارد، از مخزن `VanArya/oxiw-telegram-bot` و شاخهٔ `feature/catalog-admin-panel` ساخته می‌شود و آخرین deploy بررسی‌شده با commit `45cdb9e058a8865393b00a4e510a6c090a506563` در وضعیت `live` است. سرویس در منطقهٔ Oregon و پلن Free قرار دارد؛ بنابراین live بودن به‌تنهایی به معنی ظرفیت، SLA یا آمادگی Production نیست. |
 
 ## تصمیم پیشنهادی
 
-**پیشنهاد هدف: گزینهٔ C — یک Catalog API مستقل Node.js/Express روی Google Cloud Run، با Google Sheets فقط‌خواندنی برای فیلدهای پایه و Firestore جداگانه برای metadata، taxonomy، category و audit.** هر دو provider در composition root سمت سرور تزریق می‌شوند و Catalog Core مسئول join، اعتبارسنجی و projection عمومی است. هیچ storage client یا credential در سایت، WebView یا ربات قرار نمی‌گیرد.
+**پیشنهاد به‌روز برای مرحلهٔ فعلی: گزینهٔ B — نگه‌داشتن Catalog API مستقل Node.js/Express روی Render و استفاده از Google Sheets فقط‌خواندنی برای فیلدهای پایه و Firestore پروژهٔ `oxiw-catalog` برای metadata، taxonomy، category و audit.** این انتخاب از زیرساختی که اکنون ساخته و deploy شده استفاده می‌کند و از مهاجرت هم‌زمان میزبان جلوگیری می‌کند. Cloud Run فعلاً گزینهٔ جایگزین آینده است، نه مقصد مصوب یا کاری که اکنون باید اجرا شود. هر دو provider در composition root سمت سرور تزریق می‌شوند و Catalog Core مسئول join، اعتبارسنجی و projection عمومی است. هیچ storage client یا credential در سایت، WebView یا ربات قرار نمی‌گیرد.
 
 این تصمیم هنوز اجازهٔ ایجاد پروژه، فعال‌کردن billing، ایجاد Firestore، دسترسی IAM یا deployment نیست. انتخاب نهایی به تأیید مالک، منطقه/محل داده، بودجه، حساب ابری و نتیجهٔ ارزیابی عملیاتی بستگی دارد. تا آن زمان این ADR «پیشنهادی» باقی می‌ماند.
 
@@ -48,7 +57,7 @@
 | ربات اصلی | آسان‌تر برای سایت موجود، ولی Node bot و Apps Script همچنان دو مسیر منطقی می‌مانند. | می‌تواند public Catalog API را بخواند؛ Sheets مستقیم ربات باید تدریجی و بدون انتقال خودکار عملیات مالی باقی بماند. | همین الگو؛ API مسئول composition کاتالوگ است، bot عملیات توکن/پرداخت را جدا نگه می‌دارد تا مهاجرت مستقلی تصویب شود. |
 | ربات دانلود | خارج از دامنه؛ نباید برای تحویل فایل به API مدیریتی متصل شود. | همان. | همان؛ همچنان سرویس جدا و مالک جریان token/file است. |
 | secret و دسترسی Google | Script Properties و دسترسی Apps Script؛ دامنهٔ دسترسی و deployer باید بازبینی شود. | Google service identity و چگونگی نگهداری key در Render نیازمند بررسی؛ workload identity ممکن است در دسترس نباشد و نباید فرض شود. | امکان هویت سرویس و Secret Manager؛ تنظیم و least privilege هنوز باید ایجاد/تأیید شود. |
-| استقرار و بازگشت | به نسخه‌بندی و deployment Apps Script وابسته؛ rollback با deployment قبلی فقط پس از اثبات شناسایی نسخه. | مدیریت container/service، health، secrets، logs، backup Firestore و rollback میزبان لازم است. وجود Render فعال تأیید نشده است. | Cloud Run revision/traffic و Firestore backup/restore لازم؛ عملیات، quota، cost و region جدیدند. |
+| استقرار و بازگشت | به نسخه‌بندی و deployment Apps Script وابسته؛ rollback با deployment قبلی فقط پس از اثبات شناسایی نسخه. | مدیریت container/service، health، secrets، logs، backup Firestore و rollback میزبان لازم است. سرویس Render فعال است؛ با این حال پلن Free و منطقهٔ Oregon در برابر Firestore واقع در `europe-west3` باید از نظر latency، پایداری، هزینه و محل داده بازبینی شوند. | Cloud Run revision/traffic و Firestore backup/restore لازم؛ عملیات، quota، cost و region جدیدند. |
 | هزینه و وابستگی تازه | هزینهٔ افزایشی شاید محدود باشد، اما quota و هزینهٔ واقعی حساب باید بررسی شود. | هزینهٔ میزبان Render، Firestore، ترافیک و Google API؛ pricing/region قرارداد نیازمند تأیید. | Cloud Run، Firestore، Secret Manager، logging/monitoring و احتمالاً egress؛ pricing باید با بار واقعی برآورد شود. |
 
 گزینهٔ A می‌تواند برای سایت Apps Script یک façade انتقالی باشد، اما توصیه نمی‌شود Catalog Core به‌صورت دوم در GAS بازنویسی شود. گزینهٔ B fallback معتبر است اگر مالک Render موجود، هویت امن Google، CORS، backup و هزینه را تأیید کند. هیچ‌یک از دو میزبان موجود یا آنلاین بودنشان در این ADR فرض نشده است.
@@ -106,7 +115,7 @@ Android WebView ───┼── HTTPS / Catalog API v1 ── Catalog Core
 
 ## پرسش‌های نیازمند تصمیم مالک
 
-- تأیید مقصد Google Cloud و Cloud Run/Firestore یا انتخاب گزینهٔ دیگر، region و سقف هزینه.
+- تأیید ادامهٔ میزبانی Catalog Core روی Render یا مهاجرت آینده؛ تعیین پلن غیررایگان در صورت نیاز، منطقهٔ میزبانی سازگارتر با Firestore، سقف هزینه و معیار latency/availability. Cloud Run فقط در صورت وجود دلیل عملیاتی و تصویب هزینه/مهاجرت بررسی شود.
 - تأیید روش هویت مدیر، مالک نقش‌ها، چرخهٔ لغو دسترسی و روش MFA.
 - تأیید spreadsheet/source فعال و account/service identity با read-only حداقلی.
 - تعیین policy تصویب و انتشار برای metadata جدید و نقشهٔ رکوردهای فعلی بدون auto-publish.

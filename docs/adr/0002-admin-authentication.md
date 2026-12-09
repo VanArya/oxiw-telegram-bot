@@ -1,8 +1,15 @@
 # ADR-0002: احراز هویت و مجوزدهی مدیر Catalog API
 
-- وضعیت: **پیشنهاد معماری مشروط؛ composition و verifier آفلاین پیاده‌سازی شده، تأیید عملیاتی نشده است**
+- وضعیت: **پیشنهاد معماری به‌روزشده؛ Google Sign-In در پنل و Firebase ID-token verifier در backend پیاده‌سازی و به runtime متصل شده‌اند؛ فعال‌بودن تنظیمات هویتی و پذیرش عملیاتی هنوز تأیید نشده است**
 - تاریخ: 2026-10-26
 - مرتبط: ADR-0001، `CATALOG_API_V1.md`، `src/catalog-admin-api.js`
+## به‌روزرسانی شواهد پیاده‌سازی و بهره‌برداری — ۲۰۲۶-۱۲-۰۹
+
+- پنل `admin-web` از Firebase Web SDK برای ورود با Google استفاده می‌کند (`signInWithPopup`) و Firebase ID token را برای درخواست‌های مدیریتی در هدر `Authorization: Bearer` می‌فرستد؛ role و permission را از API سرور می‌گیرد.
+- backend در `src/catalog-operational-runtime-factory.js`، Firebase Admin Auth verifier، بررسی ID token با قابلیت بررسی revoked token و `FirestoreCatalogAdminRoleProvider` را به runtime متصل می‌کند. نقش از درخواست کلاینت پذیرفته نمی‌شود.
+- سرویس Render فعلی کلیدهای پیکربندی Firebase Web و پروژهٔ `oxiw-catalog` را دارد؛ مقادیر آن‌ها عمداً در ADR درج نمی‌شوند.
+- هنوز از شواهد موجود نمی‌توان فعال‌بودن Google provider در Firebase Authentication، Authorized Domains، ورود موفق یک مدیر واقعی، انتساب role واقعی، revoke عملیاتی یا آزمون end-to-end را تأیید کرد. این‌ها معیار پذیرش محیط عملیاتی‌اند، نه صرفاً کار کدنویسی.
+- دامنهٔ تصمیم فعلی، پنل وب مدیریت است. اتصال Android به جریان ورود مدیریتی تا زمان نیاز و آزمون مستقل، فرض‌شده یا مصوب نیست.
 
 ## زمینه و شواهد محلی
 
@@ -16,7 +23,7 @@ Catalog API مسیر عمومی و مسیر مدیریتی را در یک Expres
 
 **پیشنهاد مشروط: Firebase Authentication برای ورود کاربر و Firebase Admin SDK در backend برای اعتبارسنجی ID token؛ مجوزها از منبع نقش سمت سرور خوانده شوند.** API عمومی anonymous باقی بماند؛ احراز هویت فقط در middleware مسیر مدیریتی اعمال شود. Cloud Run/IAM برای محدودکردن دسترسی سرویس و هویت workload لایهٔ جداگانه‌ای است و جای verifier و policy سطح endpoint را نمی‌گیرد.
 
-این گزینه فقط پس از تأیید روش ورود مشترک سایت و Android، امکان دریافت و ارسال امن ID token از هر دو کلاینت، مالکیت Firebase project، هزینه و روش نگهداری/ویرایش نقش‌ها انتخاب نهایی می‌شود. اگر این شرایط برقرار نیست، تصمیم باز می‌ماند و باید گزینهٔ IAP با سرویس مدیریتی جداگانه یا IdP دیگری ارزیابی شود. هیچ Firebase، IAP، حساب یا پروژه‌ای در این ADR ایجاد یا پیکربندی نشده است.
+برای پنل وب، جریان Google Sign-In و ارسال ID token در کد پیاده شده است؛ بنابراین نامزد اصلی برای rollout همین پنل، Firebase Authentication است. پیش از پذیرش نهایی باید فعال‌بودن Google provider، Authorized Domains، ورود واقعی، refresh/revocation و مدیریت role در پروژهٔ `oxiw-catalog` آزمایش شوند. اتصال Android به پنل مدیریتی خارج از rollout نخست است و تا زمان نیاز باید جداگانه بررسی شود. Firebase project و runtime integration موجودند؛ اما وجود آن‌ها اثبات نمی‌کند که تنظیمات Authentication و ورود مدیر در محیط واقعی پذیرفته شده‌اند.
 
 ### چرا این گزینه، مشروط به بررسی کلاینت‌ها
 
@@ -29,7 +36,7 @@ Catalog API مسیر عمومی و مسیر مدیریتی را در یک Expres
 
 | گزینه | سازگاری با اجزای OXIW | مرز سرویس و endpoint | محدودیت‌ها و پیش‌نیازها |
 |---|---|---|---|
-| **۱. Firebase Authentication + Firebase Admin SDK** | مناسب برای Node API و بالقوه مشترک برای وب و Android. سایت Apps Script و WebView باید ورود، refresh و ارسال bearer ID token را پیاده کنند؛ این سازگاری هنوز تأیید نشده است. ربات اصلی فقط در صورت نیاز machine-to-machine هویت جدا می‌گیرد؛ کاربر انسانی یا ربات دانلود نباید با نقش مدیر مخلوط شوند. | Firebase ID token در middleware endpoint مدیریتی بررسی می‌شود. API عمومی می‌تواند anonymous بماند. Cloud Run invocation/IAM لایهٔ جداست؛ مجوز سرویس به‌تنهایی مجوز `catalog.*` نمی‌دهد. | نیازمند Firebase project/tenant، تنظیم کلاینت‌های web و Android، SDK سمت سرور، مدیریت نقش قابل اعتماد، فرایند دعوت/حذف مدیر، هزینه و آزمون refresh/revocation است. هیچ‌یک اکنون آماده فرض نمی‌شود. |
+| **۱. Firebase Authentication + Firebase Admin SDK** | مناسب برای Node API و بالقوه مشترک برای وب و Android. سایت Apps Script و WebView باید ورود، refresh و ارسال bearer ID token را پیاده کنند؛ این سازگاری هنوز تأیید نشده است. ربات اصلی فقط در صورت نیاز machine-to-machine هویت جدا می‌گیرد؛ کاربر انسانی یا ربات دانلود نباید با نقش مدیر مخلوط شوند. | Firebase ID token در middleware endpoint مدیریتی بررسی می‌شود. API عمومی می‌تواند anonymous بماند. Cloud Run invocation/IAM لایهٔ جداست؛ مجوز سرویس به‌تنهایی مجوز `catalog.*` نمی‌دهد. | نیازمند تأیید تنظیمات Firebase Authentication و Authorized Domains، آزمون کلاینت وب، مدیریت نقش قابل اعتماد، فرایند دعوت/حذف مدیر، هزینه و آزمون refresh/revocation است. پیاده‌سازی کلاینت وب و SDK سمت سرور در مخزن موجود است؛ اتصال Android جزو rollout نخست نیست. |
 | **۲. Identity-Aware Proxy (IAP)** | می‌تواند برای یک سرویس یا مسیرِ پشت proxy دسترسی مبتنی بر هویت فراهم کند. برای Apps Script و WebView باید redirect/session، دامنه و دسترسی کاربر بررسی شود. ربات اصلیِ server-to-server به روش جداگانه نیاز دارد. | IAP در مرز ورودی سرویس/پروکسی است، نه policy نقش‌های داخلی Catalog. اگر public API و admin API روی همان سرویسی باشند که IAP کل آن را می‌بندد، خواندن anonymous هم بسته می‌شود. محافظت route مدیریتی به routing/proxy مناسب یا ترجیحاً سرویس مدیریتی جداگانه نیاز دارد؛ درون API همچنان authorization مجوزها لازم است. | به پیکربندی میزبان، دامنه، identity/group policy و تجربهٔ login مرورگر نیاز دارد. جریان IAP از Android WebView و Apps Script هنوز اثبات نشده است. جداسازی سرویس‌ها پیچیدگی و هزینهٔ عملیاتی می‌افزاید. |
 | **۳. Google/OIDC با verifier اختصاصی** | قابل اتصال به Node و در صورت داشتن login سازگار به سایت/Android؛ سرویس‌دهندگان مختلف و audienceها باید دقیقاً تعیین شوند. ربات اصلی باید هویت workload جدا داشته باشد. | اعتبارسنجی امضا و claimها در middleware سطح endpoint انجام می‌شود؛ IAM/IAP سطح سرویس را جداگانه کنترل می‌کنند. برای سرویس مختلط public/admin، route عمومی همچنان anonymous می‌ماند و admin token لازم دارد. | باید issuer، audience، امضا/JWKS، انقضا، الگوریتم‌های مجاز، چرخش کلید، nonce/flow، replay و mapping پایدار subject را با کتابخانهٔ معتبر کنترل کرد. verifier دست‌ساز یا بررسی رشته‌ای JWT قابل قبول نیست. انتخاب IdP و library هنوز توجیه یا تصویب نشده است؛ سطح نگهداری و خطر پیاده‌سازی بیشتر است. |
 | **۴. کلید مشترک ثابت برای مدیر انسانی** | برای سایت، Android WebView و ربات‌ها یک secret مشترک می‌طلبد؛ کلید داخل client قابل استخراج و بازپخش است. | کلید معمولاً فقط bearer secret است و هویت شخص، نقش و مرز بین سرویس و endpoint را اثبات نمی‌کند. اگر در سرویس مختلط استفاده شود، برای API عمومی هم خطر نشت/استفادهٔ مجدد ایجاد می‌کند. | **برای ورود و مدیریت انسانی رد می‌شود.** rotation، لغو دسترسی یک فرد، MFA، انتساب actor و audit فردی را فراهم نمی‌کند. secret مشترک داخل اپ یا سایت محرمانه نمی‌ماند. برای machine-to-machine نیز باید هویت مجزای قابل چرخش و محدودشده طراحی شود، نه کلید مدیر انسانی. |
@@ -92,7 +99,7 @@ Catalog API مسیر عمومی و مسیر مدیریتی را در یک Expres
 1. حساب‌های مدیر چه کسانی هستند، آیا حساب مشترک/Workspace دارند، و ورود فعلی یا مطلوب سایت و Android چیست.
 2. آیا هر دو کلاینت می‌توانند از Firebase Authentication استفاده کنند؛ به‌ویژه سازگاری WebView، callback/redirect، token refresh و logout.
 3. روش تأمین، بازبینی، تغییر و لغو نقش‌ها و مالک عملیاتی آن؛ آیا منبع نقش server-side موجودی هست یا باید جداگانه ایجاد شود.
-4. اینکه API عمومی و admin در یک Cloud Run service بمانند یا برای IAP، جداسازی سرویس/مسیر انتخاب شود.
+4. اینکه API عمومی و admin در همان سرویس Render باقی بمانند یا در آینده به‌دلیل نیاز IAP/جداسازی امنیتی تفکیک شوند؛ در وضعیت فعلی Cloud Run میزبان مستقر نیست.
 5. هزینه و dependencyهای مجاز برای Firebase Admin SDK، پروژه/tenant، region، logging، rate limit و backup؛ هیچ‌کدام در این مرحله ایجاد نشده‌اند.
 6. CORS/originهای واقعی سایت و Android، session model، MFA، retention audit و رویهٔ incident/revoke.
 
