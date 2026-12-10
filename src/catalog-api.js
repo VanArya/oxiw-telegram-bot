@@ -64,10 +64,12 @@ function positiveInteger(value, key, fallback, maximum) {
 }
 
 function parseListQuery(searchParams, { countryTerms, genreTerms, categories, metadataEnabled }) {
-  for (const key of searchParams.keys()) {
-    if (!ALLOWED_QUERY_KEYS.has(key)) {
-      throw new ApiError(400, 'INVALID_FILTER', 'یکی از پارامترهای فیلتر پشتیبانی نمی‌شود.');
-    }
+  const unsupportedQueryKeys = [...new Set(searchParams.keys())]
+    .filter((key) => !ALLOWED_QUERY_KEYS.has(key));
+  if (unsupportedQueryKeys.length > 0) {
+    const error = new ApiError(400, 'INVALID_FILTER', 'یکی از پارامترهای فیلتر پشتیبانی نمی‌شود.');
+    error.unsupportedQueryKeys = unsupportedQueryKeys;
+    throw error;
   }
 
   const values = Object.fromEntries(
@@ -254,6 +256,14 @@ function createCatalogApi({
         },
       });
     } catch (error) {
+      if (Array.isArray(error?.unsupportedQueryKeys)) {
+        // Log parameter names only; never log query values or source content.
+        console.warn('[catalog-api-diagnostic]', JSON.stringify({
+          event: 'unsupported_query_parameters',
+          requestId: id,
+          keys: error.unsupportedQueryKeys.slice(0, 20),
+        }));
+      }
       if (!(error instanceof ApiError)) {
         const diagnostic = error instanceof CatalogDependencyError
           ? error
