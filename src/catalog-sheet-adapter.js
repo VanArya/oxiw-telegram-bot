@@ -194,9 +194,28 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
       );
     }
 
+    let metadataById;
+    try {
+      if (typeof metadataProvider.getContentMetadataBatch === 'function') {
+        metadataById = await metadataProvider.getContentMetadataBatch(contents.map(({ id }) => id));
+      } else {
+        const entries = await Promise.all(contents.map(async (content) => [
+          content.id,
+          await metadataProvider.getContentMetadata(content.id),
+        ]));
+        metadataById = new Map(entries);
+      }
+      if (!(metadataById instanceof Map)) throw new TypeError();
+    } catch (error) {
+      if (error instanceof CatalogDependencyError) throw error;
+      throw classifyCatalogDependencyError(
+        'firestore', 'metadata_read', error, 'Catalog metadata is unavailable.',
+      );
+    }
+
     const resolvedContents = await Promise.all(contents.map(async (content) => {
       try {
-        const metadata = await metadataProvider.getContentMetadata(content.id);
+        const metadata = metadataById.get(content.id);
 
         // For current schemas, legacy metadata country values are irrelevant.
         // Do not let a stale country taxonomy entry invalidate approval/publication.

@@ -37,6 +37,10 @@ function makeFirestore({ content = {}, categories = [], taxonomies = {} } = {}) 
   });
 
   const firestore = {
+    async getAll(...references) {
+      calls.push(['getAll', ...references.map((reference) => reference.id)]);
+      return references.map((reference) => snapshot(reference.id, content[reference.id]));
+    },
     collection(name) {
       calls.push(['collection', name]);
       if (name === 'catalogContentMetadata') {
@@ -44,6 +48,7 @@ function makeFirestore({ content = {}, categories = [], taxonomies = {} } = {}) 
           doc(id) {
             calls.push(['doc', name, id]);
             return {
+              id,
               async get() {
                 calls.push(['get', name, id]);
                 return snapshot(id, content[id]);
@@ -113,8 +118,39 @@ test('reads valid content metadata and projects only contract fields', async () 
   });
   assert.deepEqual(source.calls.map(([operation]) => operation), ['collection', 'doc', 'get']);
   assert.deepEqual(Object.keys(source.provider), [
-    'getContentMetadata', 'listCategories', 'listTaxonomyTerms',
+    'getContentMetadata', 'getContentMetadataBatch', 'listCategories', 'listTaxonomyTerms',
   ]);
+});
+
+test('reads many content metadata documents with one bounded Firestore batch', async () => {
+  const secondId = createCatalogContentId('series', 'sample-2');
+  const source = createProvider({
+    content: {
+      [iranianMovieId]: {
+        contentId: iranianMovieId,
+        approvalStatus: 'approved',
+        publicationStatus: 'published',
+        countryIds: ['IR'],
+      },
+      [secondId]: {
+        contentId: secondId,
+        approvalStatus: 'pending',
+        publicationStatus: 'draft',
+      },
+    },
+  });
+
+  const result = await source.provider.getContentMetadataBatch([
+    iranianMovieId, secondId, iranianMovieId, 'not-a-content-id',
+  ]);
+
+  assert.equal(result.size, 2);
+  assert.equal(result.get(iranianMovieId).approvalStatus, 'approved');
+  assert.equal(result.get(secondId).publicationStatus, 'draft');
+  assert.deepEqual(source.calls.filter(([operation]) => operation === 'getAll').map(([, ...ids]) => ids), [
+    [iranianMovieId, secondId],
+  ]);
+  assert.equal(source.calls.some(([operation]) => operation === 'get'), false);
 });
 
 test('missing and incomplete or invalid content metadata fail closed as null', async () => {
