@@ -34,6 +34,44 @@ test('reads movie and series snapshots through the replaceable provider interfac
   assert.equal(results.find((item) => item.id === 'movie:fixture-movie-ir').kind, 'movie');
 });
 
+test('uses batch metadata capability instead of issuing one metadata read per catalog item', async () => {
+  const batchCalls = [];
+  const contentId = createCatalogContentId('movie', 'batch-movie');
+  const metadataProvider = {
+    async getContentMetadata() {
+      throw new Error('single-document metadata lookup should not be used');
+    },
+    async getContentMetadataBatch(ids) {
+      batchCalls.push([...ids]);
+      return new Map(ids.map((id) => [id, {
+        contentId: id,
+        approvalStatus: 'approved',
+        publicationStatus: 'published',
+        countryIds: ['IR'],
+      }]));
+    },
+    async listCategories() { return []; },
+    async listTaxonomyTerms(type) {
+      return type === 'country'
+        ? [{ id: 'IR', labelFa: 'ایران', enabled: true }]
+        : [];
+    },
+  };
+  const provider = createFixtureProvider({
+    'سینمایی': {
+      headers: movieHeaders,
+      rows: [['batch-movie', 'فیلم آزمایشی', '2024', 'IR', 'published', 'fake-file']],
+    },
+    'سریال': { headers: seriesHeaders, rows: [] },
+  });
+
+  const result = await createCatalogSheetAdapter(provider, { metadataProvider }).listItems();
+
+  assert.deepEqual(batchCalls, [[contentId]]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, contentId);
+});
+
 test('uses existing Core category filters for Iranian movies and series', async () => {
   const adapter = createAdapter();
   const movieCategory = categories.find((category) => category.slug === 'iranian-movies');
