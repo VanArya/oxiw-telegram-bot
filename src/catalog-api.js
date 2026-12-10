@@ -20,6 +20,10 @@ const MAX_PAGE_SIZE = 100;
 const ALLOWED_QUERY_KEYS = new Set([
   'kind', 'countryId', 'origin', 'genreId', 'category', 'q', 'year', 'sort', 'page', 'pageSize',
 ]);
+const IGNORED_TRACKING_QUERY_KEYS = new Set([
+  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
+  'gclid', 'dclid', 'fbclid', 'msclkid',
+]);
 
 class ApiError extends Error {
   constructor(status, code, message) {
@@ -65,7 +69,7 @@ function positiveInteger(value, key, fallback, maximum) {
 
 function parseListQuery(searchParams, { countryTerms, genreTerms, categories, metadataEnabled }) {
   const unsupportedQueryKeys = [...new Set(searchParams.keys())]
-    .filter((key) => !ALLOWED_QUERY_KEYS.has(key));
+    .filter((key) => !ALLOWED_QUERY_KEYS.has(key) && !IGNORED_TRACKING_QUERY_KEYS.has(key));
   if (unsupportedQueryKeys.length > 0) {
     const error = new ApiError(400, 'INVALID_FILTER', 'یکی از پارامترهای فیلتر پشتیبانی نمی‌شود.');
     error.unsupportedQueryKeys = unsupportedQueryKeys;
