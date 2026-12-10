@@ -86,6 +86,56 @@ function createFirestoreCatalogMetadataProvider({ firestore, collections = COLLE
       }
     },
 
+    async getContentMetadataBatch(contentIds) {
+      if (!Array.isArray(contentIds)) {
+        throw new TypeError('Content IDs must be an array.');
+      }
+      const ids = [...new Set(contentIds.filter(isCanonicalContentId))];
+      const result = new Map(ids.map((contentId) => [contentId, null]));
+      if (ids.length === 0) return result;
+
+      const collection = firestore.collection(collections.contentMetadata);
+      if (typeof firestore.getAll !== 'function') {
+        const values = await Promise.all(ids.map((contentId) => provider.getContentMetadata(contentId)));
+        return new Map(ids.map((contentId, index) => [contentId, values[index]]));
+      }
+
+      // Keep each RPC bounded while avoiding one Firestore read request per catalog row.
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        const batchIds = ids.slice(offset, offset + 100);
+        let snapshots;
+        try {
+          snapshots = await firestore.getAll(...batchIds.map((contentId) => collection.doc(contentId)));
+        } catch (error) {
+          throw classifyCatalogDependencyError(
+            'firestore', 'metadata_read', error, 'Unable to read catalog metadata.',
+          );
+        }
+        if (!Array.isArray(snapshots) || snapshots.length !== batchIds.length) {
+          throw createCatalogDataValidationError(
+            'firestore', 'metadata_validation', 'Unable to read catalog metadata.',
+          );
+        }
+        snapshots.forEach((snapshot, index) => {
+          const contentId = batchIds[index];
+          if (!snapshot || typeof snapshot.exists !== 'boolean') {
+            throw createCatalogDataValidationError(
+              'firestore', 'metadata_validation', 'Unable to read catalog metadata.',
+            );
+          }
+          if (!snapshot.exists) return;
+          try {
+            result.set(contentId, projectContentMetadata(readDocumentData(snapshot), contentId));
+          } catch {
+            throw createCatalogDataValidationError(
+              'firestore', 'metadata_validation', 'Unable to read catalog metadata.',
+            );
+          }
+        });
+      }
+      return result;
+    },
+
     async listCategories() {
       let snapshot;
       try {
