@@ -108,6 +108,17 @@ test('rejects invalid and not-yet-supported filters without running them', async
   });
 });
 
+test('ignores common analytics tracking parameters while preserving supported filters', async () => {
+  await withApiServer(options(), async (baseUrl) => {
+    const result = await jsonResponse(
+      `${baseUrl}/api/v1/catalog/items?page=1&utm_source=browser&utm_medium=referral&gclid=tracking-token`,
+    );
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.meta.page, 1);
+    assert.equal(result.body.meta.total, 6);
+  });
+});
+
 test('logs unsupported query parameter names without logging their values', async () => {
   const originalWarn = console.warn;
   const warnings = [];
