@@ -108,6 +108,25 @@ test('rejects invalid and not-yet-supported filters without running them', async
   });
 });
 
+test('logs unsupported query parameter names without logging their values', async () => {
+  const originalWarn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    await withApiServer(options(), async (baseUrl) => {
+      const result = await jsonResponse(`${baseUrl}/api/v1/catalog/items?unexpectedKey=do-not-log-this-value`);
+      assert.equal(result.response.status, 400);
+      assert.equal(result.body.error.code, 'INVALID_FILTER');
+    });
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /unsupported_query_parameters/);
+  assert.match(warnings[0], /unexpectedKey/);
+  assert.doesNotMatch(warnings[0], /do-not-log-this-value/);
+});
+
 test('projects allowlisted source metadata without exposing Telegram file IDs', async () => {
   const baseProvider = createFixtureProvider();
   const extraHeaders = [
