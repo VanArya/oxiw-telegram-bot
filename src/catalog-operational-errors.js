@@ -74,11 +74,22 @@ function safeStatus(error) {
 }
 
 function safeErrorCode(error) {
-  const code = error?.code ?? error?.status;
-  if (typeof code !== 'string' && typeof code !== 'number') return '';
-  // Firebase Admin / gRPC clients may expose canonical status names in kebab-case.
-  // Normalize only the status token; never include the raw error in operational logs.
-  return String(code).trim().toUpperCase().replace(/[\\s-]+/g, '_');
+  const candidates = [
+    error?.code,
+    error?.status,
+    error?.statusCode,
+    error?.cause?.code,
+    error?.cause?.status,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' && typeof candidate !== 'number') continue;
+    // Firebase Admin may prefix gRPC status names (for example,
+    // "firestore/permission-denied"). Classify only the final status token.
+    const token = String(candidate).trim().split('/').pop()
+      .toUpperCase().replace(/\\s+/g, '_').replace(/-/g, '_');
+    if (token) return token;
+  }
+  return '';
 }
 
 function isNetworkFailure(error) {
