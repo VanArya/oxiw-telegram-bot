@@ -38,6 +38,14 @@ const TELEGRAM_WEBHOOK_SECRET =
 const TELEGRAM_BOT_TOKEN =
   process.env.TELEGRAM_BOT_TOKEN;
 
+const { createTelegramPublicIdentityHandler } = require("./src/telegram-public-identity");
+
+// The public endpoint returns only the bot's public username, never its token.
+app.get(
+  "/public/bot-info",
+  createTelegramPublicIdentityHandler({ botToken: TELEGRAM_BOT_TOKEN })
+);
+
 const SPREADSHEET_ID =
   "17hDL6GiIKpEn3t6-qS99e2FTXnErrI9F-eDG5uOwthc";
 
