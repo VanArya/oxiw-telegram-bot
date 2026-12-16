@@ -46,7 +46,7 @@ function isValidMappingDiagnostic(stage, context) {
 }
 
 class CatalogDependencyError extends Error {
-  constructor({ dependency, stage, errorCode, message, diagnosticContext }) {
+  constructor({ dependency, stage, errorCode, message, diagnosticContext, causeDiagnostic }) {
     if (!ERROR_CODES[dependency]?.includes(errorCode) || !VALID_STAGES.has(stage)) {
       throw new TypeError('Invalid catalog dependency error.');
     }
@@ -58,6 +58,13 @@ class CatalogDependencyError extends Error {
     this.dependency = dependency;
     this.stage = stage;
     this.errorCode = errorCode;
+    if (causeDiagnostic && typeof causeDiagnostic === 'object') {
+      this.causeDiagnostic = Object.freeze({
+        name: typeof causeDiagnostic.name === 'string' ? causeDiagnostic.name.slice(0, 60) : '',
+        code: typeof causeDiagnostic.code === 'string' ? causeDiagnostic.code.slice(0, 80) : '',
+        ...(Number.isInteger(causeDiagnostic.status) ? { status: causeDiagnostic.status } : {}),
+      });
+    }
     if (diagnosticContext !== undefined) {
       this.diagnosticContext = Object.freeze({
         sheetName: diagnosticContext.sheetName,
@@ -68,14 +75,57 @@ class CatalogDependencyError extends Error {
   }
 }
 
+const ERROR_NESTED_KEYS = Object.freeze([
+  'cause', 'error', 'errorInfo', 'details', 'metadata', 'response',
+  'status', 'statusCode', 'code',
+]);
+
+function errorNodes(error) {
+  const nodes = [];
+  const seen = new Set();
+  const queue = [{ value: error, depth: 0 }];
+  while (queue.length && nodes.length < 24) {
+    const current = queue.shift();
+    const value = current?.value;
+    if (!value || (typeof value !== 'object' && typeof value !== 'function') ||
+        seen.has(value) || current.depth > 4) continue;
+    seen.add(value);
+    nodes.push(value);
+    for (const key of ERROR_NESTED_KEYS) {
+      let nested;
+      try { nested = value[key]; } catch { continue; }
+      if (nested && (typeof nested === 'object' || typeof nested === 'function')) {
+        queue.push({ value: nested, depth: current.depth + 1 });
+      }
+    }
+  }
+  return nodes;
+}
+
+function normalizeStatusCode(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value).trim().toUpperCase();
+  const canonical = text.match(/(?:^|\\b)(UNAUTHENTICATED|PERMISSION_DENIED|NOT_FOUND|UNAVAILABLE|DEADLINE_EXCEEDED)(?:$|\\b)/);
+  if (canonical) return canonical[1];
+  const grpcNumber = text.match(/(?:^|\\b)(16|7|5|14|4)(?:$|\\b)/);
+  if (grpcNumber) return grpcNumber[1];
+  return text.replace(/[\\s-]+/g, '_');
+}
+
 function safeStatus(error) {
-  const status = error?.response?.status ?? error?.status ?? error?.statusCode;
-  return Number.isInteger(status) ? status : undefined;
+  for (const node of errorNodes(error)) {
+    const status = node?.response?.status ?? node?.status ?? node?.statusCode;
+    if (Number.isInteger(status)) return status;
+  }
+  return undefined;
 }
 
 function safeErrorCode(error) {
-  const code = error?.code ?? error?.status;
-  return typeof code === 'string' || typeof code === 'number' ? String(code).toUpperCase() : '';
+  for (const node of errorNodes(error)) {
+    const code = normalizeStatusCode(node?.code ?? node?.status ?? node?.message);
+    if (code) return code;
+  }
+  return '';
 }
 
 function isNetworkFailure(error) {
@@ -113,6 +163,17 @@ function createCatalogDependencyError(options) {
   return new CatalogDependencyError(options);
 }
 
+function safeErrorDiagnostic(error) {
+  const nodes = errorNodes(error);
+  const root = nodes[0];
+  const rawCode = nodes.map((node) => node?.code ?? node?.status).find((value) =>
+    typeof value === 'string' || typeof value === 'number');
+  const status = safeStatus(error);
+  const name = typeof root?.name === 'string' ? root.name.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 60) : '';
+  const code = rawCode === undefined ? safeErrorCode(error) : normalizeStatusCode(rawCode);
+  return Object.freeze({ name, code: code.slice(0, 80), ...(status === undefined ? {} : { status }) });
+}
+
 function classifyCatalogDependencyError(dependency, stage, error, message) {
   if (error instanceof CatalogDependencyError) return error;
   return createCatalogDependencyError({
@@ -120,6 +181,7 @@ function classifyCatalogDependencyError(dependency, stage, error, message) {
     stage,
     errorCode: classifyGoogleApiFailure(dependency, error),
     message,
+    causeDiagnostic: safeErrorDiagnostic(error),
   });
 }
 
