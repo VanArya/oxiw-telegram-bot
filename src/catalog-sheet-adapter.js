@@ -145,7 +145,7 @@ function validMetadata(value, countryIds, genreIds) {
 
 function createCatalogSheetAdapter(provider, {
   metadataProvider,
-  cacheTtlMs = DEFAULT_PUBLIC_SNAPSHOT_TTL_MS,
+  cacheTtlMs = 0,
   clock = () => Date.now(),
 } = {}) {
   if (!provider || typeof provider.readSheet !== 'function') {
@@ -407,4 +407,4 @@ function createCatalogSheetAdapter(provider, {
   });
 }
 
-module.exports = { createCatalogSheetAdapter };
+module.exports = { createCatalogSheetAdapter, DEFAULT_PUBLIC_SNAPSHOT_TTL_MS };
