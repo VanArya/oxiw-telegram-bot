@@ -46,6 +46,12 @@ function createCatalogOperationalLogger({
           stage: record.stage,
           errorCode: record.errorCode,
         };
+        if (record.causeDiagnostic && typeof record.causeDiagnostic === 'object') {
+          const diagnostic = record.causeDiagnostic;
+          if (typeof diagnostic.name === 'string' && diagnostic.name) safeRecord.causeName = diagnostic.name.slice(0, 60);
+          if (typeof diagnostic.code === 'string' && diagnostic.code) safeRecord.causeCode = diagnostic.code.slice(0, 80);
+          if (Number.isInteger(diagnostic.status)) safeRecord.causeStatus = diagnostic.status;
+        }
         if (
           record.stage === 'sheet_row_mapping' &&
           isSafeMappingDiagnostic(record.diagnosticContext)

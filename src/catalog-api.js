@@ -283,6 +283,7 @@ function createCatalogApi({
           stage: diagnostic.stage,
           errorCode: diagnostic.errorCode,
           diagnosticContext: diagnostic.diagnosticContext,
+          causeDiagnostic: diagnostic.causeDiagnostic,
         });
       }
       return sendError(res, error, id);
