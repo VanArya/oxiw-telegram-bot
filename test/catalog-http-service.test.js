@@ -487,6 +487,9 @@ test('logs safe Sheets and Firestore diagnostics correlated with the public requ
       dependency: 'sheets',
       stage: 'sheet_read',
       errorCode: 'SHEETS_PERMISSION',
+      causeName: 'Error',
+      causeCode: '403',
+      causeStatus: 403,
     });
     for (const secret of [
       'secret-key', 'private-row', 'private-header', 'private-response',
@@ -540,6 +543,8 @@ test('logs safe Sheets and Firestore diagnostics correlated with the public requ
       dependency: 'firestore',
       stage: 'category_read',
       errorCode: 'FIRESTORE_AUTHENTICATION',
+      causeName: 'Error',
+      causeCode: '16',
     });
     for (const secret of ['secret-token', 'private-doc', 'page=1', 'pageSize=5']) {
       assert.equal(logLines[0].includes(secret), false, secret);
