@@ -249,6 +249,7 @@ function createCatalogHttpService({
         res.once('finish', () => {
           if (res.statusCode >= 200 && res.statusCode < 300) {
             publicResponseCache.clear();
+            if (typeof publicApi.clearCache === 'function') publicApi.clearCache();
           }
         });
       }
