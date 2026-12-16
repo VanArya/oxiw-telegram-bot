@@ -46,6 +46,9 @@ function createCatalogOperationalLogger({
           stage: record.stage,
           errorCode: record.errorCode,
         };
+        if (typeof record.sourceCode === 'string' && /^[A-Z0-9_./-]{1,64}$/.test(record.sourceCode)) {
+          safeRecord.sourceCode = record.sourceCode;
+        }
         if (
           record.stage === 'sheet_row_mapping' &&
           isSafeMappingDiagnostic(record.diagnosticContext)
