@@ -282,6 +282,7 @@ function createCatalogApi({
           dependency: diagnostic.dependency,
           stage: diagnostic.stage,
           errorCode: diagnostic.errorCode,
+          sourceCode: diagnostic.sourceCode,
           diagnosticContext: diagnostic.diagnosticContext,
         });
       }
