@@ -75,7 +75,10 @@ function safeStatus(error) {
 
 function safeErrorCode(error) {
   const code = error?.code ?? error?.status;
-  return typeof code === 'string' || typeof code === 'number' ? String(code).toUpperCase() : '';
+  if (typeof code !== 'string' && typeof code !== 'number') return '';
+  // Firebase Admin / gRPC clients may expose canonical status names in kebab-case.
+  // Normalize only the status token; never include the raw error in operational logs.
+  return String(code).trim().toUpperCase().replace(/[\\s-]+/g, '_');
 }
 
 function isNetworkFailure(error) {
