@@ -23,6 +23,17 @@ test('classifies kebab-case Firebase and gRPC permission errors', () => {
   );
 });
 
+test('classifies namespaced Firebase and nested gRPC status codes', () => {
+  assert.equal(
+    classifyGoogleApiFailure('firestore', { code: 'firestore/permission-denied' }),
+    'FIRESTORE_PERMISSION',
+  );
+  assert.equal(
+    classifyGoogleApiFailure('firestore', { cause: { code: 'permission-denied' } }),
+    'FIRESTORE_PERMISSION',
+  );
+});
+
 test('classifies authentication and network statuses without exposing raw errors', () => {
   assert.equal(
     classifyGoogleApiFailure('firestore', { code: 'unauthenticated' }),
