@@ -68,17 +68,57 @@ class CatalogDependencyError extends Error {
   }
 }
 
+const ERROR_NESTED_KEYS = Object.freeze([
+  'cause', 'error', 'errorInfo', 'details', 'metadata', 'response',
+  'status', 'statusCode', 'code',
+]);
+
+function errorNodes(error) {
+  const nodes = [];
+  const seen = new Set();
+  const queue = [{ value: error, depth: 0 }];
+  while (queue.length && nodes.length < 24) {
+    const current = queue.shift();
+    const value = current?.value;
+    if (!value || (typeof value !== 'object' && typeof value !== 'function') ||
+        seen.has(value) || current.depth > 4) continue;
+    seen.add(value);
+    nodes.push(value);
+    for (const key of ERROR_NESTED_KEYS) {
+      let nested;
+      try { nested = value[key]; } catch { continue; }
+      if (nested && (typeof nested === 'object' || typeof nested === 'function')) {
+        queue.push({ value: nested, depth: current.depth + 1 });
+      }
+    }
+  }
+  return nodes;
+}
+
+function normalizeStatusCode(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const text = String(value).trim().toUpperCase();
+  const canonical = text.match(/(?:^|\\b)(UNAUTHENTICATED|PERMISSION_DENIED|NOT_FOUND|UNAVAILABLE|DEADLINE_EXCEEDED)(?:$|\\b)/);
+  if (canonical) return canonical[1];
+  const grpcNumber = text.match(/(?:^|\\b)(16|7|5|14|4)(?:$|\\b)/);
+  if (grpcNumber) return grpcNumber[1];
+  return text.replace(/[\\s-]+/g, '_');
+}
+
 function safeStatus(error) {
-  const status = error?.response?.status ?? error?.status ?? error?.statusCode;
-  return Number.isInteger(status) ? status : undefined;
+  for (const node of errorNodes(error)) {
+    const status = node?.response?.status ?? node?.status ?? node?.statusCode;
+    if (Number.isInteger(status)) return status;
+  }
+  return undefined;
 }
 
 function safeErrorCode(error) {
-  const code = error?.code ?? error?.status;
-  if (typeof code !== 'string' && typeof code !== 'number') return '';
-  // Firebase Admin / gRPC clients may expose canonical status names in kebab-case.
-  // Normalize only the status token; never include the raw error in operational logs.
-  return String(code).trim().toUpperCase().replace(/[\\s-]+/g, '_');
+  for (const node of errorNodes(error)) {
+    const code = normalizeStatusCode(node?.code ?? node?.status);
+    if (code) return code;
+  }
+  return '';
 }
 
 function isNetworkFailure(error) {
