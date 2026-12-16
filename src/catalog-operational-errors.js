@@ -46,7 +46,7 @@ function isValidMappingDiagnostic(stage, context) {
 }
 
 class CatalogDependencyError extends Error {
-  constructor({ dependency, stage, errorCode, message, diagnosticContext }) {
+  constructor({ dependency, stage, errorCode, message, diagnosticContext, causeDiagnostic }) {
     if (!ERROR_CODES[dependency]?.includes(errorCode) || !VALID_STAGES.has(stage)) {
       throw new TypeError('Invalid catalog dependency error.');
     }
@@ -58,6 +58,13 @@ class CatalogDependencyError extends Error {
     this.dependency = dependency;
     this.stage = stage;
     this.errorCode = errorCode;
+    if (causeDiagnostic && typeof causeDiagnostic === 'object') {
+      this.causeDiagnostic = Object.freeze({
+        name: typeof causeDiagnostic.name === 'string' ? causeDiagnostic.name.slice(0, 60) : '',
+        code: typeof causeDiagnostic.code === 'string' ? causeDiagnostic.code.slice(0, 80) : '',
+        ...(Number.isInteger(causeDiagnostic.status) ? { status: causeDiagnostic.status } : {}),
+      });
+    }
     if (diagnosticContext !== undefined) {
       this.diagnosticContext = Object.freeze({
         sheetName: diagnosticContext.sheetName,
@@ -156,6 +163,17 @@ function createCatalogDependencyError(options) {
   return new CatalogDependencyError(options);
 }
 
+function safeErrorDiagnostic(error) {
+  const nodes = errorNodes(error);
+  const root = nodes[0];
+  const rawCode = nodes.map((node) => node?.code ?? node?.status).find((value) =>
+    typeof value === 'string' || typeof value === 'number');
+  const status = safeStatus(error);
+  const name = typeof root?.name === 'string' ? root.name.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 60) : '';
+  const code = rawCode === undefined ? safeErrorCode(error) : normalizeStatusCode(rawCode);
+  return Object.freeze({ name, code: code.slice(0, 80), ...(status === undefined ? {} : { status }) });
+}
+
 function classifyCatalogDependencyError(dependency, stage, error, message) {
   if (error instanceof CatalogDependencyError) return error;
   return createCatalogDependencyError({
@@ -163,6 +181,7 @@ function classifyCatalogDependencyError(dependency, stage, error, message) {
     stage,
     errorCode: classifyGoogleApiFailure(dependency, error),
     message,
+    causeDiagnostic: safeErrorDiagnostic(error),
   });
 }
 
