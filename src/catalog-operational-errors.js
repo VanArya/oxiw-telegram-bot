@@ -46,7 +46,7 @@ function isValidMappingDiagnostic(stage, context) {
 }
 
 class CatalogDependencyError extends Error {
-  constructor({ dependency, stage, errorCode, message, diagnosticContext }) {
+  constructor({ dependency, stage, errorCode, message, diagnosticContext, sourceCode }) {
     if (!ERROR_CODES[dependency]?.includes(errorCode) || !VALID_STAGES.has(stage)) {
       throw new TypeError('Invalid catalog dependency error.');
     }
@@ -58,6 +58,9 @@ class CatalogDependencyError extends Error {
     this.dependency = dependency;
     this.stage = stage;
     this.errorCode = errorCode;
+    if (typeof sourceCode === 'string' && /^[A-Z0-9_./-]{1,64}$/.test(sourceCode)) {
+      this.sourceCode = sourceCode;
+    }
     if (diagnosticContext !== undefined) {
       this.diagnosticContext = Object.freeze({
         sheetName: diagnosticContext.sheetName,
@@ -74,8 +77,15 @@ function safeStatus(error) {
 }
 
 function safeErrorCode(error) {
-  const code = error?.code ?? error?.status;
-  return typeof code === 'string' || typeof code === 'number' ? String(code).toUpperCase() : '';
+  const code = error?.code ?? error?.status ?? error?.statusCode ?? error?.response?.status;
+  return typeof code === 'string' || typeof code === 'number'
+    ? String(code).toUpperCase().replace(/-/g, '_')
+    : '';
+}
+
+function safeSourceCode(error) {
+  const code = safeErrorCode(error);
+  return /^[A-Z0-9_./-]{1,64}$/.test(code) ? code : undefined;
 }
 
 function isNetworkFailure(error) {
@@ -91,19 +101,19 @@ function classifyGoogleApiFailure(dependency, error) {
   if (dependency !== 'sheets' && dependency !== 'firestore') return undefined;
   const status = safeStatus(error);
   const code = safeErrorCode(error);
-  if (status === 401 || code === 'UNAUTHENTICATED' || code === '16') {
+  if (status === 401 || code.includes('UNAUTHENTICATED') || code === '16' || code.endsWith('/16')) {
     return `${dependency.toUpperCase()}_AUTHENTICATION`;
   }
-  if (status === 403 || code === 'PERMISSION_DENIED' || code === '7') {
+  if (status === 403 || code.includes('PERMISSION_DENIED') || code === '7' || code.endsWith('/7')) {
     return `${dependency.toUpperCase()}_PERMISSION`;
   }
   if (dependency === 'sheets' && (status === 404 || code === 'NOT_FOUND' || code === '5')) {
     return 'SHEETS_NOT_FOUND';
   }
-  if (dependency === 'firestore' && (status === 404 || code === 'NOT_FOUND' || code === '5')) {
+  if (dependency === 'firestore' && (status === 404 || code.includes('NOT_FOUND') || code === '5' || code.endsWith('/5'))) {
     return 'FIRESTORE_DATA_VALIDATION';
   }
-  if ((status === 429 || status >= 500) || isNetworkFailure(error)) {
+  if ((status === 429 || status >= 500) || /UNAVAILABLE|DEADLINE_EXCEEDED/.test(code) || isNetworkFailure(error)) {
     return `${dependency.toUpperCase()}_NETWORK`;
   }
   return `${dependency.toUpperCase()}_UNKNOWN`;
@@ -120,6 +130,7 @@ function classifyCatalogDependencyError(dependency, stage, error, message) {
     stage,
     errorCode: classifyGoogleApiFailure(dependency, error),
     message,
+    sourceCode: safeSourceCode(error),
   });
 }
 
@@ -142,6 +153,7 @@ module.exports = {
   VALID_STAGES,
   classifyCatalogDependencyError,
   classifyGoogleApiFailure,
+  safeSourceCode,
   createCatalogDataValidationError,
   createCatalogDependencyError,
 };
