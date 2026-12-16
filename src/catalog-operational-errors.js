@@ -115,7 +115,7 @@ function safeStatus(error) {
 
 function safeErrorCode(error) {
   for (const node of errorNodes(error)) {
-    const code = normalizeStatusCode(node?.code ?? node?.status);
+    const code = normalizeStatusCode(node?.code ?? node?.status ?? node?.message);
     if (code) return code;
   }
   return '';
