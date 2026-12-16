@@ -313,3 +313,117 @@ test('stale legacy country metadata cannot invalidate approval or publication fo
   assert.equal(results.length, 1);
   assert.deepEqual(results[0].countries, [{ id: 'EG', labelFa: 'مصر' }]);
 });
+
+
+test('shares one public catalog snapshot and coalesces Firestore reads across routes', async () => {
+  const baseSheets = createFixtureProvider();
+  const baseMetadata = createFixtureMetadataProvider();
+  const calls = {
+    sheetReads: 0,
+    metadataBatches: 0,
+    categoryReads: 0,
+    countryTaxonomyReads: 0,
+    genreTaxonomyReads: 0,
+  };
+  const provider = {
+    async readSheet(sheetName) {
+      calls.sheetReads += 1;
+      return baseSheets.readSheet(sheetName);
+    },
+  };
+  const metadataProvider = {
+    async getContentMetadata(contentId) {
+      return baseMetadata.getContentMetadata(contentId);
+    },
+    async getContentMetadataBatch(contentIds) {
+      calls.metadataBatches += 1;
+      const entries = await Promise.all(contentIds.map(async (id) => [
+        id, await baseMetadata.getContentMetadata(id),
+      ]));
+      return new Map(entries);
+    },
+    async listCategories() {
+      calls.categoryReads += 1;
+      return baseMetadata.listCategories();
+    },
+    async listTaxonomyTerms(type) {
+      calls[type === 'country' ? 'countryTaxonomyReads' : 'genreTaxonomyReads'] += 1;
+      return baseMetadata.listTaxonomyTerms(type);
+    },
+  };
+  const adapter = createCatalogSheetAdapter(provider, {
+    metadataProvider,
+    cacheTtlMs: 60_000,
+  });
+
+  const [allItems, movieItems, categoryItems] = await Promise.all([
+    adapter.listItems(),
+    adapter.listItems({ all: [{ field: 'kind', op: 'eq', value: 'movie' }] }),
+    adapter.listCategoryItems(categories[0]),
+  ]);
+  assert.ok(allItems.length > 0);
+  assert.ok(movieItems.every((item) => item.kind === 'movie'));
+  assert.ok(Array.isArray(categoryItems));
+
+  await Promise.all([
+    adapter.listCategories(),
+    adapter.listTaxonomyTerms('country'),
+    adapter.listTaxonomyTerms('genre'),
+  ]);
+
+  assert.deepEqual(calls, {
+    sheetReads: 2,
+    metadataBatches: 1,
+    categoryReads: 1,
+    countryTaxonomyReads: 1,
+    genreTaxonomyReads: 1,
+  });
+});
+
+test('refreshes the public snapshot after TTL expiry and explicit invalidation', async () => {
+  const baseSheets = createFixtureProvider();
+  const baseMetadata = createFixtureMetadataProvider();
+  let now = 0;
+  let sheetReads = 0;
+  let metadataBatches = 0;
+  const provider = {
+    async readSheet(sheetName) {
+      sheetReads += 1;
+      return baseSheets.readSheet(sheetName);
+    },
+  };
+  const metadataProvider = {
+    async getContentMetadata(contentId) {
+      return baseMetadata.getContentMetadata(contentId);
+    },
+    async getContentMetadataBatch(contentIds) {
+      metadataBatches += 1;
+      const entries = await Promise.all(contentIds.map(async (id) => [
+        id, await baseMetadata.getContentMetadata(id),
+      ]));
+      return new Map(entries);
+    },
+    async listCategories() { return baseMetadata.listCategories(); },
+    async listTaxonomyTerms(type) { return baseMetadata.listTaxonomyTerms(type); },
+  };
+  const adapter = createCatalogSheetAdapter(provider, {
+    metadataProvider,
+    cacheTtlMs: 100,
+    clock: () => now,
+  });
+
+  await adapter.listItems();
+  await adapter.listItems();
+  assert.equal(sheetReads, 2);
+  assert.equal(metadataBatches, 1);
+
+  now = 101;
+  await adapter.listItems();
+  assert.equal(sheetReads, 4);
+  assert.equal(metadataBatches, 2);
+
+  adapter.clearCache();
+  await adapter.listItems();
+  assert.equal(sheetReads, 6);
+  assert.equal(metadataBatches, 3);
+});

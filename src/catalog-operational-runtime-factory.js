@@ -9,6 +9,7 @@ const {
 } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
+const { DEFAULT_PUBLIC_SNAPSHOT_TTL_MS } = require('./catalog-sheet-adapter');
 const { getCatalogFirebaseWebConfig } = require('./catalog-admin-web-config');
 const {
   createCatalogRoleAuthorizer,
@@ -228,6 +229,7 @@ async function createOperationalCatalogRuntime({
         runtimeProjectId: configuration.projectId,
       }),
       directCategoryWritesEnabled: configuration.directCategoryWritesEnabled,
+      publicSnapshotCacheTtlMs: DEFAULT_PUBLIC_SNAPSHOT_TTL_MS,
     });
   } catch {
     throw new CatalogOperationalRuntimeConfigurationError();

@@ -208,9 +208,12 @@ function createCatalogApi({
   categories = [],
   metadataProvider,
   logger = createCatalogOperationalLogger(),
+  cacheTtlMs = 0,
 }) {
-  const adapter = createCatalogSheetAdapter(provider, { metadataProvider });
+  const adapter = createCatalogSheetAdapter(provider, { metadataProvider, cacheTtlMs });
   const app = express();
+  // Admin writes invalidate both the HTTP response cache and this source snapshot.
+  app.clearCache = () => adapter.clearCache();
   app.disable('x-powered-by');
 
   app.get(`${BASE_PATH}/items`, async (req, res) => {

@@ -77,6 +77,7 @@ async function createCatalogRuntime({
   targetResolver,
   resolveManagerEmail,
   directCategoryWritesEnabled = false,
+  publicSnapshotCacheTtlMs = 0,
 } = {}) {
   const spreadsheetId = requireEnvironment(env);
   requireDependencies({
@@ -144,6 +145,7 @@ async function createCatalogRuntime({
       targetResolver,
       resolveManagerEmail,
       directCategoryWritesEnabled,
+      publicSnapshotCacheTtlMs,
       readinessCheck,
       ...(categories === undefined ? {} : { categories }),
       ...(getAdminWebConfig === undefined ? {} : { getAdminWebConfig }),

@@ -384,7 +384,7 @@ test('preserves create ETag, If-Match updates, approval/publication separation, 
       genre: [{ id: 'drama', labelFa: 'درام', enabled: true }],
     },
   });
-  await withServer({ writableProvider, metadataProvider: writableProvider }, async (baseUrl) => {
+  await withServer({ writableProvider, metadataProvider: writableProvider, publicSnapshotCacheTtlMs: 60000 }, async (baseUrl) => {
     const path = `${ADMIN_CATALOG_PATH}/items/${encodeURIComponent(contentId)}/metadata`;
     const create = await json(`${baseUrl}${path}`, {
       method: 'PUT',
