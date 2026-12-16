@@ -98,11 +98,11 @@ function errorNodes(error) {
 function normalizeStatusCode(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const text = String(value).trim().toUpperCase();
-  const canonical = text.match(/(?:^|\\b)(UNAUTHENTICATED|PERMISSION_DENIED|NOT_FOUND|UNAVAILABLE|DEADLINE_EXCEEDED)(?:$|\\b)/);
+  const canonical = text.match(/(?:^|\b)(UNAUTHENTICATED|PERMISSION_DENIED|NOT_FOUND|UNAVAILABLE|DEADLINE_EXCEEDED)(?:$|\b)/);
   if (canonical) return canonical[1];
-  const grpcNumber = text.match(/(?:^|\\b)(16|7|5|14|4)(?:$|\\b)/);
+  const grpcNumber = text.match(/(?:^|\b)(16|7|5|14|4)(?:$|\b)/);
   if (grpcNumber) return grpcNumber[1];
-  return text.replace(/[\\s-]+/g, '_');
+  return text.replace(/[\s-]+/g, '_');
 }
 
 function safeStatus(error) {
