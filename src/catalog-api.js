@@ -230,10 +230,9 @@ function createCatalogApi({
       const selectedCategory = parsed.filtersApplied.category === undefined
         ? undefined
         : listCategories(activeCategories).find((category) => category.slug === parsed.filtersApplied.category);
-      const taxonomyTerms = { countryTerms, genreTerms };
       const items = selectedCategory
-        ? await adapter.listCategoryItems(selectedCategory, taxonomyTerms)
-        : await adapter.listItems(parsed.filter, taxonomyTerms);
+        ? await adapter.listCategoryItems(selectedCategory)
+        : await adapter.listItems(parsed.filter);
       let matchedItems = parsed.query === undefined ? items : searchCatalogItems(items, parsed.query);
       if (parsed.sort === 'rating_desc') {
         matchedItems = matchedItems.slice().sort((left, right) => {
@@ -284,7 +283,6 @@ function createCatalogApi({
           stage: diagnostic.stage,
           errorCode: diagnostic.errorCode,
           diagnosticContext: diagnostic.diagnosticContext,
-          causeDiagnostic: diagnostic.causeDiagnostic,
         });
       }
       return sendError(res, error, id);

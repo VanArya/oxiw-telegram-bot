@@ -110,7 +110,7 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
   }
   if (metadataProvider !== undefined) assertCatalogMetadataProvider(metadataProvider);
 
-  async function loadContents(taxonomyTerms = {}) {
+  async function loadContents() {
     const snapshots = await Promise.all(SHEETS.map((sheetName) => provider.readSheet(sheetName)));
     const contents = [];
     const sourceRecordsById = new Map();
@@ -174,14 +174,9 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
     let countryTerms;
     let genreTerms;
     try {
-      [countryTerms, genreTerms] = await Promise.all([
-        Array.isArray(taxonomyTerms.countryTerms)
-          ? taxonomyTerms.countryTerms
-          : metadataProvider.listTaxonomyTerms('country'),
-        Array.isArray(taxonomyTerms.genreTerms)
-          ? taxonomyTerms.genreTerms
-          : metadataProvider.listTaxonomyTerms('genre'),
-      ]);
+      [countryTerms, genreTerms] = await Promise.all(
+        TAXONOMY_TYPES.map((type) => metadataProvider.listTaxonomyTerms(type)),
+      );
     } catch (error) {
       if (error instanceof CatalogDependencyError) throw error;
       throw classifyCatalogDependencyError(
@@ -257,8 +252,8 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
   }
 
   return Object.freeze({
-    async listItems(filter, taxonomyTerms) {
-      const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents(taxonomyTerms);
+    async listItems(filter) {
+      const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents();
       return filterCatalogItems(contents, filter)
         .map((content) => toPublicCatalogDto({
           content,
@@ -267,8 +262,8 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
         .filter(Boolean);
     },
 
-    async listCategoryItems(category, taxonomyTerms) {
-      const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents(taxonomyTerms);
+    async listCategoryItems(category) {
+      const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents();
       return getCategoryItems(contents, category)
         .map((content) => toPublicCatalogDto({
           content,

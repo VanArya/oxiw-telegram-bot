@@ -57,23 +57,6 @@ test('lists only public fixture DTOs with supported filters and bounded paginati
   });
 });
 
-test('reuses taxonomy reads between filter validation and catalog projection', async () => {
-  const baseMetadata = createFixtureMetadataProvider();
-  const calls = { country: 0, genre: 0 };
-  const metadataProvider = {
-    ...baseMetadata,
-    async listTaxonomyTerms(type) {
-      calls[type] += 1;
-      return baseMetadata.listTaxonomyTerms(type);
-    },
-  };
-  await withApiServer({ ...options(), metadataProvider }, async (baseUrl) => {
-    const result = await jsonResponse(baseUrl + '/api/v1/catalog/items');
-    assert.equal(result.response.status, 200);
-  });
-  assert.deepEqual(calls, { country: 1, genre: 1 });
-});
-
 test('public catalog remains available when one source row is malformed', async () => {
   const baseProvider = createFixtureProvider();
   const provider = {
