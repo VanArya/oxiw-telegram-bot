@@ -19,6 +19,9 @@ test('classifies Sheets and Firestore failures using status and code only', () =
     ['sheets', { message: 'raw unknown provider message' }, 'SHEETS_UNKNOWN'],
     ['firestore', { code: 16, message: 'private credential detail' }, 'FIRESTORE_AUTHENTICATION'],
     ['firestore', { code: 7, message: 'private document data' }, 'FIRESTORE_PERMISSION'],
+    ['firestore', { code: 'firestore/permission-denied' }, 'FIRESTORE_PERMISSION'],
+    ['firestore', { code: 'firestore/unauthenticated' }, 'FIRESTORE_AUTHENTICATION'],
+    ['firestore', { code: 'firestore/unavailable' }, 'FIRESTORE_NETWORK'],
     ['firestore', { code: 14, message: 'private endpoint' }, 'FIRESTORE_NETWORK'],
     ['firestore', { message: 'raw unknown firestore message' }, 'FIRESTORE_UNKNOWN'],
   ];
@@ -41,6 +44,7 @@ test('emits only fixed JSON fields and tolerates a failing stderr writer', () =>
     dependency: 'sheets',
     stage: 'sheet_read',
     errorCode: 'SHEETS_AUTHENTICATION',
+    sourceCode: 'GOOGLE_AUTH/INVALID_CREDENTIALS',
     query: 'private-query-value',
     token: 'private-token',
     message: 'private provider message',
@@ -52,6 +56,7 @@ test('emits only fixed JSON fields and tolerates a failing stderr writer', () =>
     dependency: 'sheets',
     stage: 'sheet_read',
     errorCode: 'SHEETS_AUTHENTICATION',
+    sourceCode: 'GOOGLE_AUTH/INVALID_CREDENTIALS',
   });
   assert.equal(lines[0].includes('private'), false);
   assert.equal(lines[0].includes('query'), false);
