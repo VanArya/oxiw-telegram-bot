@@ -208,8 +208,9 @@ function createCatalogApi({
   categories = [],
   metadataProvider,
   logger = createCatalogOperationalLogger(),
+  cacheTtlMs = 0,
 }) {
-  const adapter = createCatalogSheetAdapter(provider, { metadataProvider });
+  const adapter = createCatalogSheetAdapter(provider, { metadataProvider, cacheTtlMs });
   const app = express();
   // Admin writes invalidate both the HTTP response cache and this source snapshot.
   app.clearCache = () => adapter.clearCache();
