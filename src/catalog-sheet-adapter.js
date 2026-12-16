@@ -23,6 +23,45 @@ const REQUIRED_HEADERS = Object.freeze({ movie: ['کد سیستم', 'اسم فی
 const APPROVAL_STATUSES = new Set(['pending', 'approved', 'rejected', 'unknown']);
 const PUBLICATION_STATUSES = new Set(['draft', 'published', 'archived', 'unknown']);
 const TAXONOMY_TYPES = Object.freeze(['country', 'genre']);
+const DEFAULT_PUBLIC_SNAPSHOT_TTL_MS = 15 * 60 * 1000;
+
+function createAsyncSnapshotCache({ ttlMs, clock }) {
+  let generation = 0;
+  let hasValue = false;
+  let value;
+  let expiresAt = 0;
+  let pending;
+
+  return Object.freeze({
+    async get(loader) {
+      const now = clock();
+      if (hasValue && now < expiresAt) return value;
+      if (pending && pending.generation === generation) return pending.promise;
+
+      const currentGeneration = generation;
+      const promise = Promise.resolve().then(loader);
+      pending = { generation: currentGeneration, promise };
+      try {
+        const loaded = await promise;
+        if (generation === currentGeneration) {
+          value = loaded;
+          hasValue = true;
+          expiresAt = clock() + ttlMs;
+        }
+        return loaded;
+      } finally {
+        if (pending?.promise === promise) pending = undefined;
+      }
+    },
+    clear() {
+      generation += 1;
+      hasValue = false;
+      value = undefined;
+      expiresAt = 0;
+      pending = undefined;
+    },
+  });
+}
 
 function validateSnapshot(sheetName, snapshot) {
   if (
@@ -104,13 +143,91 @@ function validMetadata(value, countryIds, genreIds) {
   return true;
 }
 
-function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
+function createCatalogSheetAdapter(provider, {
+  metadataProvider,
+  cacheTtlMs = DEFAULT_PUBLIC_SNAPSHOT_TTL_MS,
+  clock = () => Date.now(),
+} = {}) {
   if (!provider || typeof provider.readSheet !== 'function') {
     throw new TypeError('Provider must implement readSheet(sheetName).');
   }
   if (metadataProvider !== undefined) assertCatalogMetadataProvider(metadataProvider);
+  if (!Number.isSafeInteger(cacheTtlMs) || cacheTtlMs < 0 || typeof clock !== 'function') {
+    throw new TypeError('Invalid public catalog snapshot cache configuration.');
+  }
 
-  async function loadContents() {
+  const contentsCache = createAsyncSnapshotCache({ ttlMs: cacheTtlMs, clock });
+  const categoriesCache = createAsyncSnapshotCache({ ttlMs: cacheTtlMs, clock });
+  const taxonomyCaches = new Map(TAXONOMY_TYPES.map((type) => [
+    type,
+    createAsyncSnapshotCache({ ttlMs: cacheTtlMs, clock }),
+  ]));
+
+  async function loadCategoriesUncached() {
+    if (!metadataProvider) return [];
+    try {
+      const categories = await metadataProvider.listCategories();
+      if (!Array.isArray(categories)) throw new TypeError();
+      return categories;
+    } catch (error) {
+      if (error instanceof CatalogDependencyError) throw error;
+      if (error instanceof TypeError) {
+        throw createCatalogDataValidationError(
+          'firestore', 'category_validation', 'Catalog metadata is unavailable.',
+        );
+      }
+      throw classifyCatalogDependencyError(
+        'firestore', 'category_read', error, 'Catalog metadata is unavailable.',
+      );
+    }
+  }
+
+  async function listCategories(fallbackCategories = []) {
+    if (!metadataProvider) return fallbackCategories;
+    return categoriesCache.get(loadCategoriesUncached);
+  }
+
+  async function loadTaxonomyTermsUncached(type) {
+    if (!metadataProvider) {
+      if (type === 'country') {
+        return PRODUCER_COUNTRIES.map(({ id, labelFa }, index) => ({
+          id, labelFa, enabled: true, sortOrder: (index + 1) * 10,
+        }));
+      }
+      return [];
+    }
+    let terms;
+    try {
+      terms = await metadataProvider.listTaxonomyTerms(type);
+    } catch (error) {
+      if (error instanceof CatalogDependencyError) throw error;
+      throw classifyCatalogDependencyError(
+        'firestore', 'taxonomy_read', error, 'Catalog metadata is unavailable.',
+      );
+    }
+    try {
+      validTaxonomyTerms(terms, type);
+      if (type === 'country') {
+        const byId = new Map(terms.map((term) => [term.id, term]));
+        return PRODUCER_COUNTRIES
+          .map(({ id }) => byId.get(id))
+          .filter(Boolean);
+      }
+      return terms;
+    } catch {
+      throw createCatalogDataValidationError(
+        'firestore', 'taxonomy_validation', 'Catalog metadata is unavailable.',
+      );
+    }
+  }
+
+  async function listTaxonomyTerms(type) {
+    if (!TAXONOMY_TYPES.includes(type)) return [];
+    if (!metadataProvider) return loadTaxonomyTermsUncached(type);
+    return taxonomyCaches.get(type).get(() => loadTaxonomyTermsUncached(type));
+  }
+
+  async function loadContentsUncached() {
     const snapshots = await Promise.all(SHEETS.map((sheetName) => provider.readSheet(sheetName)));
     const contents = [];
     const sourceRecordsById = new Map();
@@ -174,9 +291,10 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
     let countryTerms;
     let genreTerms;
     try {
-      [countryTerms, genreTerms] = await Promise.all(
-        TAXONOMY_TYPES.map((type) => metadataProvider.listTaxonomyTerms(type)),
-      );
+      [countryTerms, genreTerms] = await Promise.all([
+        listTaxonomyTerms('country'),
+        listTaxonomyTerms('genre'),
+      ]);
     } catch (error) {
       if (error instanceof CatalogDependencyError) throw error;
       throw classifyCatalogDependencyError(
@@ -251,7 +369,19 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
     return { contents: resolvedContents, countryLabels, genreLabels, sourceRecordsById };
   }
 
+  async function loadContents() {
+    if (!metadataProvider) return loadContentsUncached();
+    return contentsCache.get(loadContentsUncached);
+  }
+
+  function clearCache() {
+    contentsCache.clear();
+    categoriesCache.clear();
+    for (const cache of taxonomyCaches.values()) cache.clear();
+  }
+
   return Object.freeze({
+    clearCache,
     async listItems(filter) {
       const { contents, countryLabels, genreLabels, sourceRecordsById } = await loadContents();
       return filterCatalogItems(contents, filter)
@@ -272,59 +402,8 @@ function createCatalogSheetAdapter(provider, { metadataProvider } = {}) {
         .filter(Boolean);
     },
 
-    async listCategories(fallbackCategories = []) {
-      if (!metadataProvider) return fallbackCategories;
-      try {
-        const categories = await metadataProvider.listCategories();
-        if (!Array.isArray(categories)) throw new TypeError();
-        return categories;
-      } catch (error) {
-        if (error instanceof CatalogDependencyError) throw error;
-        if (error instanceof TypeError) {
-          throw createCatalogDataValidationError(
-            'firestore', 'category_validation', 'Catalog metadata is unavailable.',
-          );
-        }
-        throw classifyCatalogDependencyError(
-          'firestore', 'category_read', error, 'Catalog metadata is unavailable.',
-        );
-      }
-    },
-
-    async listTaxonomyTerms(type) {
-      if (!TAXONOMY_TYPES.includes(type)) return [];
-      if (!metadataProvider) {
-        if (type === 'country') {
-          return PRODUCER_COUNTRIES.map(({ id, labelFa }, index) => ({
-            id, labelFa, enabled: true, sortOrder: (index + 1) * 10,
-          }));
-        }
-        return [];
-      }
-      let terms;
-      try {
-        terms = await metadataProvider.listTaxonomyTerms(type);
-      } catch (error) {
-        if (error instanceof CatalogDependencyError) throw error;
-        throw classifyCatalogDependencyError(
-          'firestore', 'taxonomy_read', error, 'Catalog metadata is unavailable.',
-        );
-      }
-      try {
-        validTaxonomyTerms(terms, type);
-        if (type === 'country') {
-          const byId = new Map(terms.map((term) => [term.id, term]));
-          return PRODUCER_COUNTRIES
-            .map(({ id }) => byId.get(id))
-            .filter(Boolean);
-        }
-        return terms;
-      } catch {
-        throw createCatalogDataValidationError(
-          'firestore', 'taxonomy_validation', 'Catalog metadata is unavailable.',
-        );
-      }
-    },
+    listCategories,
+    listTaxonomyTerms,
   });
 }
 
