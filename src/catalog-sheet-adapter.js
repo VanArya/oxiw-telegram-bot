@@ -23,7 +23,10 @@ const REQUIRED_HEADERS = Object.freeze({ movie: ['کد سیستم', 'اسم فی
 const APPROVAL_STATUSES = new Set(['pending', 'approved', 'rejected', 'unknown']);
 const PUBLICATION_STATUSES = new Set(['draft', 'published', 'archived', 'unknown']);
 const TAXONOMY_TYPES = Object.freeze(['country', 'genre']);
-const DEFAULT_PUBLIC_SNAPSHOT_TTL_MS = 15 * 60 * 1000;
+// Public catalog is a read-heavy snapshot. Keep it warm for a full day to
+// avoid repeatedly re-reading every Firestore metadata document on free-tier
+// daily quotas. Admin mutations still explicitly invalidate this cache.
+const DEFAULT_PUBLIC_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000;
 
 function createAsyncSnapshotCache({ ttlMs, clock }) {
   let generation = 0;
